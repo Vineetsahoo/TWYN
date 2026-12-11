@@ -1,0 +1,27 @@
+{
+  "name": "twyn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verification-gated autonomous remediation platform for cloud infrastructure",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:api": "cd apps/api && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "build": "turbo run build",
+    "build:web": "npm run build --workspace=apps/web",
+    "lint": "turbo run lint",
+    "lint:web": "npm run lint --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=apps/web",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "turbo": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "npm@10.8.0"
+}
