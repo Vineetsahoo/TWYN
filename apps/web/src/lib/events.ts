@@ -1,0 +1,31 @@
+import type { Tone, WebSocketEvent } from "./types";
+import { f2, f3 } from "./utils";
+
+/** Turn a live-feed event into a one-line, human-readable message with a status tone. */
+export function describeEvent(e: WebSocketEvent): { tone: Tone; text: string } {
+  const p = e.payload ?? {};
+  switch (e.type) {
+    case "twin.tfs_updated":
+      return { tone: "mute", text: `TFS → ${f3(p.tfs)}` };
+    case "incident.created":
+      return { tone: "info", text: `${p.id} ${p.severity} ${p.service}` };
+    case "incident.updated":
+      return { tone: "info", text: `${p.incidentId} → ${String(p.status).replace(/_/g, " ")}` };
+    case "diagnosis.step":
+      return { tone: "info", text: `${p.incidentId} ${p.step?.action ?? "diagnosis step"}` };
+    case "decision.made": {
+      const tone: Tone = p.verdict === "auto_promoted" ? "ok" : p.verdict === "rejected" ? "crit" : "warn";
+      return { tone, text: `${p.id} ${String(p.verdict).replace(/_/g, " ")} · TFS ${f2(p.tfsAtDecision)}` };
+    }
+    case "escalation.created":
+      return { tone: "warn", text: `${p.incidentId ?? p.decisionId ?? ""} escalated: needs a human` };
+    case "promotion.applied":
+      return { tone: p.rollbackOf ? "crit" : "ok", text: p.rollbackOf ? `rollback of ${p.rollbackOf}` : `${p.id} applied` };
+    case "policy.updated":
+      return { tone: "mute", text: "policy changed" };
+    case "connection.established":
+      return { tone: "mute", text: "connected to live feed" };
+    default:
+      return { tone: "mute", text: JSON.stringify(p).slice(0, 80) };
+  }
+}
