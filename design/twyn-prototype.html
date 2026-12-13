@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twyn app prototype</title>
-<meta name="claude:search" content="A clickable prototype of Twyn, a Kubernetes incident remediation console that tests every fix on a digital twin before it reaches production. Move between an overview, incident feed, incident detail with a live pipeline, twin fidelity monitor, approval queue, audit trail, policy and metrics pages. Greyscale mission-control interface in dark and light themes where colour only marks status, with a Ctrl+K command palette and role switcher. Similar to an SRE or observability dashboard.">
+<meta name="claude:search" content="A clickable prototype of Twyn, a Kubernetes incident remediation console that tests every fix on a digital twin before it reaches production. Move between an overview, incident feed, incident detail with a live pipeline, twin fidelity monitor, an admin cluster explorer with a node and pod map and a read-only kubectl-style console, approval queue, audit trail, policy and metrics pages. Greyscale mission-control interface in dark and light themes where colour only marks status, with a Ctrl+K command palette and role switcher. Similar to an SRE or observability dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -244,9 +244,40 @@ svg.chart text{font:12px var(--mono);fill:var(--fg-3)}
 .flow div:first-child{border-top:0}
 .flow .chip{margin-left:auto}
 
+/* cluster explorer */
+.nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.node{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface)}
+.node .nm{display:flex;align-items:center;gap:8px;font:500 13px var(--mono)}
+.node .nm .chip{margin-left:auto}
+.mini{display:grid;grid-template-columns:34px minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:12.5px;color:var(--fg-3);margin-top:7px}
+.mini .mono{text-align:right}
+.pods{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.pod{width:20px;height:20px;border-radius:3px;border:1px solid var(--border-2);background:var(--raised);cursor:pointer;padding:0}
+.pod:hover{border-color:var(--fg)}
+.pod[data-t=crit]{background:var(--crit);border-color:var(--crit)}
+.pod[data-t=warn]{background:var(--warn);border-color:var(--warn)}
+.pod[data-t=info]{background:var(--info);border-color:var(--info);animation:pl 1.4s infinite}
+.pod.sel{outline:2px solid var(--fg);outline-offset:2px}
+.pod.faded{opacity:.2}
+.tabs{display:flex;border-bottom:1px solid var(--border);overflow-x:auto}
+.tabs button{border:0;background:none;padding:11px 14px;cursor:pointer;color:var(--fg-2);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500;white-space:nowrap}
+.tabs button.on{color:var(--fg);border-bottom-color:var(--fg)}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;border:1px solid color-mix(in srgb,var(--info) 35%,transparent);background:color-mix(in srgb,var(--info) 8%,transparent);border-radius:8px;margin-bottom:14px}
+.term{background:#09090A;color:#EDEDEF;border:1px solid #26262A;border-radius:8px;overflow:hidden}
+.term .hd{border-bottom-color:#26262A}.term .hd h3{color:#EDEDEF}
+.tout{font:13px/1.6 var(--mono);padding:12px 16px;height:320px;overflow:auto;white-space:pre}
+.tl-cmd{color:#fff}.tl-err{color:#FF6369}.tl-ok{color:#3DD68C}.tl-dim{color:#8A8A93}.tl-warn{color:#F5A524}.tl-info{color:#5EB1FF}
+.tform{display:flex;align-items:center;gap:10px;border-top:1px solid #26262A;padding:6px 16px}
+.tform .pr{font:13px var(--mono);color:#8A8A93;white-space:nowrap}
+.tform input{background:transparent!important;border:0!important;color:#EDEDEF;font:16px var(--mono)!important;padding:8px 0!important;outline:0;border-radius:0!important}
+.qcmds{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid #26262A}
+.qc{font:12.5px var(--mono);background:#18181B;border:1px solid #3A3A40;color:#A1A1AA;border-radius:4px;padding:5px 9px;cursor:pointer}
+.qc:hover{color:#fff;border-color:#8A8A93}
+.lock{max-width:560px;margin:8vh auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.lock svg.i{width:28px;height:28px}
 @media(max-width:1100px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.c2,.c2e,.c3{grid-template-columns:minmax(0,1fr)}.qcard{grid-template-columns:minmax(0,1fr)}.qcard>div+div{border-left:0;border-top:1px solid var(--border)}}
 @media(max-width:820px){
-.app{grid-template-columns:minmax(0,1fr)}
+.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
 aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border);padding:10px 12px}
 .brand{padding:4px 4px 10px}.cluster{display:none}
 nav{flex-direction:row;overflow-x:auto;gap:4px}nav a{flex:none;padding:8px 10px}nav a span.tx{white-space:nowrap}
@@ -287,6 +318,9 @@ server:'<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" wid
 back:'<path d="M15 18l-6-6 6-6"/>',
 refresh:'<path d="M20 12a8 8 0 10-2.3 5.7"/><path d="M20 5v5h-5"/>',
 out:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
+cube:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/>',
+term:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
 copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V4h12"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IP[n]}</svg>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -433,7 +467,7 @@ V.overview=()=>{
   <div class="panel kpi"><div class="lbl">Awaiting approval</div><div class="v ${p.length?'t-warn':''}">${p.length}</div><div class="d">${p.length?`oldest ${ago(Math.max(...p.map(i=>i.age)))} · SLA ${S.sla}m`:'queue clear'}</div></div>
   <div class="panel kpi"><div class="lbl">Auto-promoted</div><div class="v">${auto}</div><div class="d">${INC.filter(i=>i.promo==='rolled_back').length} rolled back</div></div>
  </div>
- <div class="panel mt"><div class="hd"><h3>Live pipeline</h3><span class="mono muted">${live.id} · ${live.svc}</span><div class="r">${sChip(live.status)}<a class="btn sm" href="#${live.id}">Open</a></div></div><div class="bd">${stages(live)}</div></div>
+ <div class="panel mt"><div class="hd"><h3>Live pipeline</h3><span class="mono muted">${live.id} · ${live.svc}</span><div class="r">${sChip(live.status)}${can.admin()?`<button class="btn sm" data-inspect="${live.svc}">Inspect in cluster</button>`:''}<a class="btn sm" href="#${live.id}">Open</a></div></div><div class="bd">${stages(live)}</div></div>
  <div class="grid c2 mt">
   <div class="panel"><div class="hd"><h3>Incidents</h3><div class="r"><a class="btn sm" href="#incidents">View all</a></div></div>${incTable(INC.slice().sort((a,b)=>a.age-b.age).slice(0,6),'short')}</div>
   ${tfsPanel()}
@@ -465,7 +499,7 @@ V.detail=(id)=>{
  const mx=(a,b)=>Math.max(a,b)||1;
  return `<div class="ph"><div><a href="#incidents" class="btn sm" style="margin-bottom:12px">${ic('back')}Incidents</a>
   <h1 style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${sev(i.sev)} ${i.svc} ${sChip(i.status)}</h1>
-  <p class="mono" style="font-size:13px">${i.id} · ${i.cluster} · ${i.trigger==='chaos_test'?'chaos test':'alert'} · opened ${ago(i.age)} ago</p></div><div class="act">${acts}</div></div>
+  <p class="mono" style="font-size:13px">${i.id} · ${i.cluster} · ${i.trigger==='chaos_test'?'chaos test':'alert'} · opened ${ago(i.age)} ago</p></div><div class="act">${acts}${can.admin()&&deployOf(i.svc)?`<button class="btn" data-inspect="${i.svc}">${ic('cube')}Inspect in cluster</button>`:''}</div></div>
  <div class="panel"><div class="bd">${stages(i)}</div></div>
  <div class="grid c2 mt">
   <div class="panel"><div class="hd"><h3>Diagnosis</h3><div class="r">${i.conf?`<span class="dim" style="font-size:13px">agent confidence</span><span class="mono">${f2(i.conf)}</span>`:''}</div></div><div class="bd">
@@ -554,13 +588,99 @@ V.login=()=>`<div class="login"><div class="l"><div class="brand" style="padding
  <button class="btn pri" type="submit" style="height:42px;justify-content:center">Sign in</button>
  <p class="note" style="margin:0">Prototype: any password works. SSO will replace this form.</p></form></div></div>`;
 
+/* ───────── cluster explorer (admin only) ───────── */
+const DEPLOYS=[['payment-service','production',3,'v2.14.2'],['order-gateway','production',4,'v3.8.0'],['user-auth-service','production',3,'v1.22.1'],['notification-worker','production',3,'v0.9.4'],['search-indexer','production',4,'v4.1.0'],['billing-service','production',2,'v5.2.0'],['email-dispatcher','production',2,'v2.3.7'],['inventory-service','production',3,'v2.9.1'],['api-gateway','edge',3,'v6.0.2'],['analytics-collector','data',2,'v1.4.0'],['coredns','kube-system',2,'1.11.1'],['prometheus','monitoring',1,'v2.53.0']];
+const NODES={prod:['ip-10-0-1-21','ip-10-0-1-34','ip-10-0-2-17','ip-10-0-2-40'],twin:['twin-node-a','twin-node-b','twin-node-c']};
+const CL_NAME={prod:'prod-eu-1',twin:'twin-eu-1'};
+const OPEN_ST=['diagnosing','proposal_ready','dry_running','awaiting_approval'];
+const SYM={'user-auth-service':['CrashLoopBackOff','crit',2],'order-gateway':['Degraded','warn',4],'email-dispatcher':['Deadlocked','warn',2],'notification-worker':['Stalled','warn',1],'analytics-collector':['DiskPressure','warn',2]};
+const hsh=(s,n)=>{let x=7;for(const c of s)x=(x*31+c.charCodeAt(0))>>>0;return x.toString(36).slice(-n).padStart(n,'a')};
+S.cl={env:'prod',ns:'all',sel:null,tab:'events'};
+S.con={lines:[{c:'dim',s:'Twyn cluster console · read-only · runs through the k8s-tools MCP server\nType help for commands. Changes to the cluster only happen through a fix proposal and the gate.'}],hist:[],hi:-1};
+function pods(env){return DEPLOYS.flatMap(([d,ns,n,img],di)=>{const i=INC.find(x=>x.svc===d),act=i&&OPEN_ST.includes(i.status),sym=act&&SYM[d],nodes=NODES[env];
+ return Array.from({length:n},(_,k)=>{let st='Running',t='ok';if(sym&&k<sym[2]){st=sym[0];t=sym[1]}
+  if(env==='twin'&&i&&i.status==='dry_running'){st='Applying fix';t='info'}
+  const seed=parseInt(hsh(d+k,4),36);
+  return {name:`${d}-${hsh(d,5)}-${hsh(d+env+k,5)}`,dep:d,ns,node:nodes[(di+k)%nodes.length],st,t,img:(d==='order-gateway'&&env==='twin'?'':'')+img,
+   restarts:st==='CrashLoopBackOff'?11+k:d==='api-gateway'?3:0,cpu:t==='crit'?2:st==='Degraded'?82+k:20+seed%45,mem:30+seed%50,age:d==='inventory-service'?'1d':d==='payment-service'?'3h':'2d',inc:i&&act?i.id:null}})})}
+const deployOf=d=>DEPLOYS.find(x=>x[0]===d);
+function podEvents(p){const m={CrashLoopBackOff:[['Warning','BackOff','Back-off restarting failed container'],['Warning','Failed','x509: certificate signed by unknown authority'],['Normal','Pulled','Container image already present on machine']],
+ Degraded:[['Warning','Unhealthy','Readiness probe took 4.1s (threshold 2s)'],['Normal','Pulled','Container image already present on machine']],
+ Deadlocked:[['Warning','Unhealthy','Queue consumer idle for 18m while backlog grows']],Stalled:[['Warning','Unhealthy','Partition 7 offset unchanged for 9m']],DiskPressure:[['Warning','EvictionThreshold','PVC analytics-data at 88%']],
+ 'Applying fix':[['Normal','TwynDryRun',`Fix from ${p.inc||'proposal'} applied in twin`],['Normal','Killing','Stopping container for twin dry-run'],['Normal','Started','Started container with remounted Secret']]};
+ return m[p.st]||[['Normal','Started','Started container'],['Normal','Pulled','Successfully pulled image']]}
+function podLogs(p){const i=INC.find(x=>x.svc===p.dep);const base=[`level=info msg="starting ${p.dep}" version=${deployOf(p.dep)[3]}`,`level=info msg="listening on :8080"`];
+ if(p.st==='CrashLoopBackOff')return base.concat(['level=error msg="tls: failed to verify certificate: x509: certificate signed by unknown authority"','level=fatal msg="cannot start without auth backend"']);
+ if(p.t!=='ok'&&i)return base.concat(i.steps.map(s=>`level=warn msg="${s[1]}"`));
+ if(p.st==='Applying fix')return base.concat(['level=info msg="secret auth-tls remounted"','level=info msg="health check passed" latency_ms=118']);
+ return base.concat(['level=info msg="health check passed" latency_ms='+(40+p.mem)])}
+const podYaml=p=>`apiVersion: v1\nkind: Pod\nmetadata:\n  name: ${p.name}\n  namespace: ${p.ns}\n  labels:\n    app: ${p.dep}\nspec:\n  nodeName: ${p.node}\n  containers:\n  - name: ${p.dep}\n    image: registry.internal/${p.dep}:${p.img}\n    resources:\n      limits: { cpu: "1", memory: 512Mi }\nstatus:\n  phase: ${p.t==='crit'?'Running (not ready)':'Running'}\n  restartCount: ${p.restarts}`;
+
+V.cluster=()=>{
+ if(!can.admin())return `<div class="lock">${ic('lock')}<h1 style="font-size:22px">Cluster explorer is for admins</h1><p class="muted">It shows the production and twin clusters directly, with a console that reads live resources. Switch "View as" to admin to open it.</p><button class="btn" data-role="admin">View as admin</button></div>`;
+ const C=S.cl,ps=pods(C.env),vis=p=>C.ns==='all'||p.ns===C.ns,sel=ps.find(p=>p.name===C.sel)||null;
+ const bad=ps.filter(p=>p.t!=='ok'),nss=[...new Set(DEPLOYS.map(d=>d[1]))],dr=INC.find(i=>i.status==='dry_running');
+ const count=(t)=>ps.filter(p=>p.t===t).length;
+ return `<div class="ph"><div><h1>Cluster explorer</h1><p>Read-only view of production and its twin, straight from the cluster.</p></div>
+ <div class="act"><div class="seg" style="width:260px">${['prod','twin'].map(e=>`<button data-env="${e}" class="${C.env===e?'on':''}">${e==='prod'?'Production':'Twin'}</button>`).join('')}<button data-env="${C.env}" disabled style="opacity:.6">${CL_NAME[C.env]}</button></div>
+ <select id="clns" aria-label="Namespace" style="width:auto;height:36px;font-size:14px">${['all',...nss].map(n=>`<option value="${n}" ${C.ns===n?'selected':''}>${n==='all'?'All namespaces':n}</option>`).join('')}</select></div></div>
+ ${dr?`<div class="banner"><span class="dot pulse" style="background:var(--info)"></span><span><b>Twin dry-run running</b> · <span class="mono">${dr.id} ${dr.action}</span> on ${dr.svc}</span><span class="grow"></span>${C.env==='prod'?`<button class="btn sm" data-env="twin">Watch it in the twin</button>`:''}<a class="btn sm" href="#${dr.id}">Open incident</a></div>`:''}
+ <div class="grid k4"><div class="panel kpi"><div class="lbl">Nodes ready</div><div class="v">${NODES[C.env].length}/${NODES[C.env].length}</div><div class="d">${C.env==='prod'?'m6i.2xlarge · eu-west-1':'isolated · no egress'}</div></div>
+ <div class="panel kpi"><div class="lbl">Pods running</div><div class="v">${ps.length-count('crit')}/${ps.length}</div><div class="d">${DEPLOYS.length} deployments · ${nss.length} namespaces</div></div>
+ <div class="panel kpi"><div class="lbl">Unhealthy pods</div><div class="v ${bad.length?'t-crit':''}">${bad.filter(p=>p.t!=='info').length}</div><div class="d">${count('crit')} crashing · ${count('warn')} degraded</div></div>
+ <div class="panel kpi"><div class="lbl">${C.env==='prod'?'Twin parity':'Drift from prod'}</div><div class="v">${f2(S.comp.c)}</div><div class="d">config · ${Math.round(S.comp.f)}s data lag</div></div></div>
+ <div class="grid c2 mt"><div class="panel"><div class="hd"><h3>Nodes and pods</h3><div class="r"><span class="dim" style="font-size:13px">${count('crit')?`<span class="t-crit">■</span> ${count('crit')} crashing  `:''}${count('warn')?`<span class="t-warn">■</span> ${count('warn')} degraded  `:''}${count('info')?`<span class="t-info">■</span> ${count('info')} in dry-run  `:''}<span style="color:var(--fg-3)">■</span> healthy</span></div></div>
+  <div class="bd nodes">${NODES[C.env].map(n=>{const np=ps.filter(p=>p.node===n),cpu=Math.min(96,Math.round(np.reduce((a,p)=>a+p.cpu,0)/np.length+8)),mem=Math.round(np.reduce((a,p)=>a+p.mem,0)/np.length+15);
+   return `<div class="node"><div class="nm">${ic('server')}${n}${chip(['Ready','ok'])}</div>
+   <div class="mini"><span>CPU</span><div class="bar"><b style="width:${cpu}%"></b></div><span class="mono">${cpu}%</span></div><div class="mini"><span>Mem</span><div class="bar"><b style="width:${mem}%"></b></div><span class="mono">${mem}%</span></div>
+   <div class="pods">${np.map(p=>`<button class="pod ${p.name===C.sel?'sel':''} ${vis(p)?'':'faded'}" data-t="${p.t}" data-pod="${p.name}" title="${p.name} · ${p.st}" aria-label="${p.name}, ${p.st}"></button>`).join('')}</div>
+   <div class="dim" style="font-size:12.5px;margin-top:8px">${np.length} pods</div></div>`}).join('')}</div></div>
+  <div class="panel">${sel?`<div class="hd"><h3 class="mono" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">${sel.name}</h3><div class="r">${chip([sel.st,sel.t==='ok'?'mute':sel.t])}</div></div>
+   <div class="bd"><dl class="kv"><dt>Deployment</dt><dd>${sel.dep}</dd><dt>Namespace</dt><dd>${sel.ns}</dd><dt>Node</dt><dd>${sel.node}</dd><dt>Image</dt><dd>${sel.dep}:${sel.img}</dd><dt>Restarts</dt><dd class="${sel.restarts>5?'t-crit':''}">${sel.restarts}</dd><dt>CPU / mem</dt><dd>${sel.cpu}% / ${sel.mem}%</dd><dt>Age</dt><dd>${sel.age}</dd></dl>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${sel.inc?`<a class="btn sm" href="#${sel.inc}">Incident ${sel.inc}</a>`:''}<button class="btn sm" data-run="logs ${sel.name}">${ic('term')}Logs in console</button><button class="btn sm" data-run="describe ${sel.dep}">Describe</button></div></div>
+   <div class="tabs">${['events','logs','yaml'].map(t=>`<button data-tab="${t}" class="${C.tab===t?'on':''}">${t==='yaml'?'YAML':t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>
+   <div class="bd">${C.tab==='events'?podEvents(sel).map(([ty,re,m])=>`<div style="display:grid;grid-template-columns:70px 120px minmax(0,1fr);gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)"><span class="${ty==='Warning'?'t-warn':'dim'}">${ty}</span><span class="mono">${re}</span><span class="muted">${esc(m)}</span></div>`).join('')
+    :`<pre style="max-height:240px">${esc(C.tab==='logs'?podLogs(sel).join('\n'):podYaml(sel))}</pre>`}</div>`
+   :`<div class="hd"><h3>Resource</h3></div><div class="empty">Click a pod on the map to inspect it.${bad.length?`<br><br><button class="btn sm" data-pod="${bad[0].name}">Jump to the first unhealthy pod</button>`:''}</div>`}</div></div>
+ <div class="panel mt"><div class="hd"><h3>Workloads</h3><div class="r"><span class="dim" style="font-size:13px">${C.env==='prod'?'compared with twin':'compared with production'}</span></div></div>
+ <div class="scroll"><table class="stack"><thead><tr><th>Deployment</th><th>Namespace</th><th>Ready</th><th>Image</th><th>Twin parity</th><th>Incident</th></tr></thead><tbody>
+ ${DEPLOYS.filter(d=>C.ns==='all'||d[1]===C.ns).map(([d,ns,n,img])=>{const dp=ps.filter(p=>p.dep===d),ready=dp.filter(p=>p.t!=='crit').length,i=INC.find(x=>x.svc===d&&OPEN_ST.includes(x.status));const drift=d==='order-gateway';
+  return `<tr class="row" data-pod="${(dp.find(p=>p.t!=='ok')||dp[0]).name}"><td class="svc">${d}</td><td class="dim">${ns}</td><td class="num ${ready<n?'t-crit':''}">${ready}/${n}</td><td class="num muted">${img}</td><td>${drift?chip(['1 config key differs','warn']):'<span class="dim">in sync</span>'}</td><td>${i?`<a href="#${i.id}" class="mono">${i.id}</a>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
+ <div class="term mt"><div class="hd"><h3>Console</h3><div class="r"><span class="mono" style="font-size:12.5px;color:#8A8A93">read-only · k8s-tools MCP</span></div></div>
+ <div class="tout" id="tout">${conLines()}</div>
+ <form class="tform" id="tform"><span class="pr">admin@${CL_NAME[C.env]} ›</span><input id="tin" type="text" autocomplete="off" spellcheck="false" placeholder="get pods -n production" aria-label="Cluster console command"></form>
+ <div class="qcmds">${['get pods -A','get nodes','top nodes','get deploy','events',`diff twin`,'scale order-gateway --replicas=6'].map(c=>`<button class="qc" data-run="${c}">${c}</button>`).join('')}</div></div>`};
+const conLines=()=>S.con.lines.map(l=>`<div class="tl-${l.c}">${esc(l.s)}</div>`).join('');
+const tbl=(rows)=>{const w=rows[0].map((_,i)=>Math.max(...rows.map(r=>String(r[i]).length))+3);return rows.map(r=>r.map((c,i)=>String(c).padEnd(w[i])).join('').trimEnd()).join('\n')};
+function runCmd(raw){const C=S.cl,cmd=raw.trim();if(!cmd)return;S.con.hist.unshift(cmd);S.con.hi=-1;const out=(s,c='out')=>S.con.lines.push({c,s});out(`${CL_NAME[C.env]} › ${cmd}`,'cmd');
+ const a=cmd.replace(/^kubectl\s+/,'').split(/\s+/),v=a[0],ps=pods(C.env);const nsArg=a.includes('-n')?a[a.indexOf('-n')+1]:null,all=a.includes('-A');
+ const findP=q=>ps.find(p=>p.name===q)||ps.find(p=>p.dep===q&&p.t!=='ok')||ps.find(p=>p.dep===q);
+ if(['delete','scale','apply','edit','patch','exec','rollout','cordon','drain','annotate','label','set','create','replace'].includes(v)){out(`refused: "${v}" changes the cluster.\nTwyn never mutates ${CL_NAME[C.env]} from a console. Changes go through a fix proposal, a twin dry-run and the decision gate.\nTo change ${a[1]||'a workload'}, open its incident and let the agent propose the fix.`,'err')}
+ else if(v==='help')out('get pods [-n ns|-A]   get deploy   get nodes   top nodes | top pods\ndescribe <deployment|pod>   logs <pod|deployment>   events\ndiff twin   use prod|twin   clear\nRead-only. Mutating verbs (scale, delete, apply, patch, exec…) are refused.','dim');
+ else if(v==='clear')S.con.lines=[];
+ else if(v==='use'){if(a[1]==='prod'||a[1]==='twin'){C.env=a[1];out(`switched to ${CL_NAME[C.env]}`,'ok')}else out('usage: use prod|twin','err')}
+ else if(v==='get'&&/^po/.test(a[1]||'')){const l=ps.filter(p=>all||!nsArg?true:p.ns===nsArg).filter(p=>all||nsArg||p.ns==='production');out(tbl([[...(all?['NAMESPACE']:[]),'NAME','READY','STATUS','RESTARTS','NODE'],...l.map(p=>[...(all?[p.ns]:[]),p.name,p.t==='crit'?'0/1':'1/1',p.st,p.restarts,p.node])]))}
+ else if(v==='get'&&/^deploy/.test(a[1]||'')){out(tbl([['NAMESPACE','NAME','READY','IMAGE'],...DEPLOYS.map(([d,ns,n,img])=>[ns,d,`${ps.filter(p=>p.dep===d&&p.t!=='crit').length}/${n}`,img])]))}
+ else if(v==='get'&&/^no/.test(a[1]||'')){out(tbl([['NAME','STATUS','ROLES','VERSION'],...NODES[C.env].map(n=>[n,'Ready','worker','v1.30.4'])]))}
+ else if(v==='top'&&/^no/.test(a[1]||'')){out(tbl([['NAME','CPU%','MEMORY%','PODS'],...NODES[C.env].map(n=>{const np=ps.filter(p=>p.node===n);return [n,Math.round(np.reduce((s,p)=>s+p.cpu,0)/np.length+8)+'%',Math.round(np.reduce((s,p)=>s+p.mem,0)/np.length+15)+'%',np.length]})]))}
+ else if(v==='top'&&/^po/.test(a[1]||'')){out(tbl([['NAME','CPU%','MEMORY%'],...ps.slice().sort((x,y)=>y.cpu-x.cpu).slice(0,10).map(p=>[p.name,p.cpu+'%',p.mem+'%'])]))}
+ else if(v==='describe'&&a[1]){const d=deployOf(a[1])||deployOf((findP(a[1])||{}).dep);if(!d)out(`not found: ${a[1]}`,'err');else{const dp=ps.filter(p=>p.dep===d[0]),i=INC.find(x=>x.svc===d[0]);
+  out(`Name:        ${d[0]}\nNamespace:   ${d[1]}\nImage:       registry.internal/${d[0]}:${d[3]}\nReplicas:    ${d[2]} desired | ${dp.filter(p=>p.t!=='crit').length} ready\nTwin parity: ${d[0]==='order-gateway'?'1 ConfigMap key differs (upstream.timeout_ms)':'in sync'}\nIncident:    ${i?i.id+' ('+STATUS[i.status][0]+')':'none'}\nEvents:`);podEvents(dp.find(p=>p.t!=='ok')||dp[0]).forEach(([t,r,m])=>out(`  ${t.padEnd(8)}${r.padEnd(18)}${m}`,t==='Warning'?'warn':'dim'))}}
+ else if(v==='logs'&&a[1]){const p=findP(a[1]);if(!p)out(`not found: ${a[1]}`,'err');else podLogs(p).forEach(l=>out(l,/error|fatal/.test(l)?'err':/warn/.test(l)?'warn':'dim'))}
+ else if(v==='events'){ps.filter(p=>p.t!=='ok').forEach(p=>podEvents(p).slice(0,1).forEach(([t,r,m])=>out(`${p.ns.padEnd(12)}${t.padEnd(9)}${r.padEnd(18)}${p.name}  ${m}`,t==='Warning'?'warn':'info')));if(!ps.some(p=>p.t!=='ok'))out('No warning events.','ok')}
+ else if(v==='diff'&&a[1]==='twin'){out(`prod-eu-1 vs twin-eu-1`,'dim');out(`~ configmap/order-gateway-config  upstream.timeout_ms: prod "30000"  twin "5000"`,'warn');out(`~ data freshness                   replica lag ${Math.round(S.comp.f)}s`,'warn');const dr=INC.find(i=>i.status==='dry_running');if(dr)out(`~ deployment/${dr.svc}             dry-run in progress (${dr.id})`,'info');out(`= ${DEPLOYS.length-1} other deployments, images and replica counts match`,'ok')}
+ else out(`unknown command: ${v}. Type help.`,'err');
+ S.con.lines=S.con.lines.slice(-300);const o=$('#tout');if(o){o.innerHTML=conLines();o.scrollTop=o.scrollHeight}
+ if(v==='use'){render()}}
+function inspect(dep){const ps=pods('prod').filter(p=>p.dep===dep);S.cl.env='prod';S.cl.ns='all';S.cl.sel=(ps.find(p=>p.t!=='ok')||ps[0]||{}).name||null;S.cl.tab='events';location.hash==='#cluster'?render():location.hash='cluster'}
+
 /* ───────── shell + routing ───────── */
-const NAV=[['overview','Overview','home'],['incidents','Incidents','alert'],['twin','Twin health','twin'],['approvals','Approvals','check'],['audit','Audit trail','list'],['policy','Policy','sliders'],['metrics','Metrics','chart']];
+const NAV=[['overview','Overview','home'],['incidents','Incidents','alert'],['twin','Twin health','twin'],['cluster','Cluster','cube'],['approvals','Approvals','check'],['audit','Audit trail','list'],['policy','Policy','sliders'],['metrics','Metrics','chart']];
 const route=()=>{const h=location.hash.slice(1);if(!S.loggedIn)return 'login';if(h==='login')return 'login';if(/^inc-\d+$/.test(h))return h;return NAV.some(n=>n[0]===h)?h:'overview'};
 function shell(r,body){const p=pending().length,o=open().length,u=S.user(),theme=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
  const cr=r.startsWith('inc-')?`incidents / <b>${r}</b>`:`<b>${NAV.find(n=>n[0]===r)[1].toLowerCase()}</b>`;
  return `<div class="app"><aside><div class="brand"><span class="logo"></span>TWYN</div><div class="cluster">${ic('server')}<span class="mono">prod-eu-1</span><span class="dot" style="margin-left:auto"></span></div>
- <nav>${NAV.map(([k,t,i])=>`<a href="#${k}" class="${r===k||(k==='incidents'&&r.startsWith('inc-'))?'on':''}">${ic(i)}<span class="tx">${t}</span>${k==='approvals'&&p?`<span class="n warn">${p}</span>`:k==='incidents'?`<span class="n">${o}</span>`:''}</a>`).join('')}</nav>
+ <nav>${NAV.map(([k,t,i])=>`<a href="#${k}" class="${r===k||(k==='incidents'&&r.startsWith('inc-'))?'on':''}">${ic(i)}<span class="tx">${t}</span>${k==='cluster'&&!can.admin()?'<span class="n">admin</span>':k==='approvals'&&p?`<span class="n warn">${p}</span>`:k==='incidents'?`<span class="n">${o}</span>`:''}</a>`).join('')}</nav>
  <div class="who"><div class="u"><span class="av">${u.name.split(' ').map(x=>x[0]).join('')}</span><div><div style="font-weight:500">${u.name}</div><div class="dim" style="font-size:13px">${u.role}</div></div><button class="btn ib sm" id="logout" title="Sign out" aria-label="Sign out" style="margin-left:auto">${ic('out')}</button></div>
  <div class="lbl">View as</div><div class="seg">${['admin','approver','viewer'].map(k=>`<button data-role="${k}" class="${S.role===k?'on':''}">${k}</button>`).join('')}</div></div></aside>
  <div><header class="top"><span class="crumb">prod-eu-1 / ${cr}</span><span class="grow"></span>
@@ -570,7 +690,7 @@ function shell(r,body){const p=pending().length,o=open().length,u=S.user(),theme
  <main id="main">${body}</main></div></div>`}
 let cur='';
 function render(){const r=route();cur=r;const body=r==='login'?V.login():r.startsWith('inc-')?V.detail(r):V[r]();
- $('#root').innerHTML=r==='login'?body:shell(r,body);if(r==='twin')drawChart();}
+ $('#root').innerHTML=r==='login'?body:shell(r,body);if(r==='twin')drawChart();if(r==='cluster'){const o=$('#tout');if(o)o.scrollTop=o.scrollHeight}}
 const busy=()=>{const a=document.activeElement;return (a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))||!$('#ov').hidden};
 let dirty=false;const refresh=()=>{if(busy()){dirty=true;return}dirty=false;const y=scrollY;render();scrollTo(0,y)};
 
@@ -613,9 +733,12 @@ let cmdSel=0,cmdItems=[];
 function cmdList(q){q=q.toLowerCase();const items=[...NAV.map(([k,t])=>({g:'Pages',t:`Go to ${t}`,k:'page',run:()=>location.hash=k})),
  ...INC.map(i=>({g:'Incidents',t:`${i.id} ${i.svc}`,k:STATUS[i.status][0],run:()=>location.hash=i.id})),
  ...pending().filter(()=>can.approve()).map(i=>({g:'Actions',t:`Approve ${i.id} ${i.svc}`,k:'action',run:()=>approve(i.id)})),
+ ...(can.admin()?[{g:'Cluster',t:'Open cluster console',k:'cluster',run:()=>{location.hash='cluster';setTimeout(()=>{const ti=$('#tin');if(ti)ti.focus()},80)}},{g:'Cluster',t:'Show the twin cluster',k:'cluster',run:()=>{S.cl.env='twin';S.cl.sel=null;location.hash==='#cluster'?render():location.hash='cluster'}},
+ ...['get pods -A','get nodes','top nodes','events','diff twin'].map(c=>({g:'Cluster',t:'kubectl '+c,k:'console',run:()=>{if(location.hash!=='#cluster'){location.hash='cluster';setTimeout(()=>runCmd(c),80)}else runCmd(c)}})),
+ ...DEPLOYS.map(([d])=>({g:'Cluster',t:'Inspect '+d,k:'deployment',run:()=>inspect(d)}))]:[]),
  {g:'Actions',t:'Force twin resync',k:'action',run:resync},{g:'Actions',t:'Toggle dark / light theme',k:'action',run:toggleTheme},
  ...['admin','approver','viewer'].map(r=>({g:'Actions',t:`View as ${r}`,k:'role',run:()=>setRole(r)})),{g:'Actions',t:'Sign out',k:'action',run:logout}];
- return items.filter(x=>!q||x.t.toLowerCase().includes(q)).slice(0,14)}
+ return items.filter(x=>!q||x.t.toLowerCase().includes(q)).slice(0,18)}
 function openCmd(){const ov=$('#ov');ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Command palette"><input class="cmdin" id="cmdq" type="text" placeholder="Search pages, incidents, actions" autocomplete="off"><div class="cmdl" id="cmdl"></div></div>`;ov.hidden=false;cmdSel=0;drawCmd('');const q=$('#cmdq');q.focus();
  q.oninput=()=>{cmdSel=0;drawCmd(q.value)};q.onkeydown=e=>{if(e.key==='ArrowDown'){cmdSel=Math.min(cmdItems.length-1,cmdSel+1);drawCmd(q.value);e.preventDefault()}else if(e.key==='ArrowUp'){cmdSel=Math.max(0,cmdSel-1);drawCmd(q.value);e.preventDefault()}else if(e.key==='Enter'&&cmdItems[cmdSel]){const it=cmdItems[cmdSel];closeOv();it.run()}}}
 function drawCmd(q){cmdItems=cmdList(q);let g='';$('#cmdl').innerHTML=cmdItems.length?cmdItems.map((x,n)=>{const h=x.g!==g?`<div class="cmdg">${x.g}</div>`:'';g=x.g;return h+`<div class="cmdi ${n===cmdSel?'sel':''}" data-ci="${n}">${esc(x.t)}<span class="k">${esc(x.k)}</span></div>`}).join(''):'<div class="empty">No matches</div>';
@@ -628,7 +751,7 @@ function resync(){S.comp={t:.95+Math.random()*.03,c:.98+Math.random()*.02,f:15+M
  addEv('twin.resynced',`config + data resynced · TFS → ${f3(S.tfs())}`,'ok');addAudit('twin','resync-prod-eu-1',S.user().name,'twin.resynced',null,{tfs:+S.tfs().toFixed(3)});toast(`Twin resynced · TFS ${f3(S.tfs())}`,'ok');refresh()}
 
 /* ───────── events ───────── */
-document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go],a,.cmdi');if(!t)return;const d=t.dataset;
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go],[data-pod],a,.cmdi');if(!t)return;const d=t.dataset;
  if(t.classList.contains('cmdi')){const it=cmdItems[+d.ci];closeOv();it.run();return}
  if(d.go&&!e.target.closest('a,button')){location.hash=d.go;return}
  if(d.role)return setRole(d.role);
@@ -640,6 +763,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(d.dryrun)return startDry(d.dryrun);
  if(d.fs){S.incFilter.status=d.fs;return render()}
  if(d.af){S.auditFilter=d.af;return render()}
+ if(d.env){S.cl.env=d.env;S.cl.sel=null;return render()}
+ if(d.pod){S.cl.sel=d.pod;return render()}
+ if(d.tab){S.cl.tab=d.tab;return render()}
+ if(d.run){runCmd(d.run);const ti=$('#tin');if(ti)ti.focus();return}
+ if(d.inspect)return inspect(d.inspect);
  if(d.rmtag){S.nonTwin=S.nonTwin.filter(x=>x!==d.rmtag);return render()}
  switch(t.id){case 'theme':return toggleTheme();case 'openCmd':return openCmd();case 'logout':return logout();case 'resync':return resync();
  case 'simAlert':{const n=INC.length+1,svcs=['checkout-svc','cart-service','profile-api','media-transcoder'],id='inc-'+String(n).padStart(3,'0');
@@ -656,10 +784,15 @@ document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='tau'){S.tau=+t.value;$('#tauv').textContent=f2(S.tau);const d=INC.filter(i=>i.outcome),w=d.filter(i=>i.twinnable&&i.outcome==='confirmed_fix'&&i.tfs>=S.tau);$('#tauprev').innerHTML=`At τ ${f2(S.tau)}, <b>${w.length} of ${d.length}</b> past dry-runs would auto-promote; the rest go to a human.`}
  if(t.dataset.w){S.w[t.dataset.w]=+t.value;$('#w-'+t.dataset.w).textContent=f2(+t.value);const w=S.w;$('#wsum').textContent='sum '+f2(w.t+w.c+w.f+w.s)}
  if(t.id==='sla')S.sla=Math.max(1,+t.value||1)});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='fsev'){S.incFilter.sev=t.value;render()}if(t.id==='addtag'&&t.value){S.nonTwin.push(t.value);render()}if(t.id==='tau'||t.dataset.w)refresh()});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='clns'){S.cl.ns=t.value;render()}if(t.id==='fsev'){S.incFilter.sev=t.value;render()}if(t.id==='addtag'&&t.value){S.nonTwin.push(t.value);render()}if(t.id==='tau'||t.dataset.w)refresh()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!busy())refresh()},0));
-document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const u=$('#lu').value.trim().toLowerCase();if(!USERS[u]){toast('Unknown user: try admin, approver or viewer','crit');return}
+document.addEventListener('submit',e=>{if(e.target.id==='tform'){e.preventDefault();const ti=$('#tin');runCmd(ti.value);ti.value='';return}
+if(e.target.id==='lform'){e.preventDefault();const u=$('#lu').value.trim().toLowerCase();if(!USERS[u]){toast('Unknown user: try admin, approver or viewer','crit');return}
  S.role=u;S.loggedIn=true;store.set('role',u);store.set('in',true);location.hash='overview';render();toast(`Signed in as ${USERS[u].name} (${u})`,'ok')}});
+document.addEventListener('keydown',e=>{if(e.target.id!=='tin')return;const H=S.con.hist;
+ if(e.key==='ArrowUp'&&H.length){S.con.hi=Math.min(H.length-1,S.con.hi+1);e.target.value=H[S.con.hi];e.preventDefault()}
+ else if(e.key==='ArrowDown'){S.con.hi=Math.max(-1,S.con.hi-1);e.target.value=S.con.hi<0?'':H[S.con.hi];e.preventDefault()}
+ else if(e.key==='Tab'){const parts=e.target.value.split(' '),last=parts.pop();if(!last)return;const names=[...DEPLOYS.map(d=>d[0]),...pods(S.cl.env).map(p=>p.name),'pods','deploy','nodes','twin','production','prod'];const m=names.find(n=>n.startsWith(last));if(m){parts.push(m);e.target.value=parts.join(' ');e.preventDefault()}}});
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 
 /* ───────── live simulation ───────── */
@@ -677,7 +810,7 @@ setInterval(()=>{tick++;
  if(dg){dg.status='proposal_ready';dg.cause='Consumer group stalled: one partition stuck behind a poison message';dg.conf=.83;dg.steps.push(['Inspected consumer offsets','partition 7 offset unchanged for 9 minutes','A poison message blocks the consumer'],['Checked pod health','notification-worker-2 stuck in retry loop','Restarting the stuck pod with skip-on-error releases the partition']);
   dg.action='restart_pod';dg.payload={deployment:'notification-worker',pod:'notification-worker-2',strategy:'replace'};dg.twinnable=true;dg.delta=[['Queue depth',48000,1200,''],['Consumer lag',540,8,'s'],['CPU',.2,.35,''],['Restarts / 10m',0,1,'']];
   addEv('diagnosis.step',`inc-004 proposal ready · restart_pod`,'info');setTimeout(()=>{startDry('inc-004')},4000)}
- if(tick%2===0){document.querySelectorAll('.sla').forEach(()=>{});if((cur==='approvals'||cur==='overview')&&!busy())refresh()}
+ if(tick%2===0){document.querySelectorAll('.sla').forEach(()=>{});if((cur==='approvals'||cur==='overview'||cur==='cluster')&&!busy())refresh()}
  const lg=$('#evlog');if(lg&&lg.dataset.n!=S.events.length){lg.innerHTML=evRows();lg.dataset.n=S.events.length}
 },2000);
 
