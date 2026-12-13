@@ -291,6 +291,13 @@ svg.chart text{font:12px var(--mono);fill:var(--fg-3)}
 .boot .btn.pri{background:#EDEDEF;color:#0A0A0B;border-color:#EDEDEF}
 .boot .bsso{background:transparent;color:#EDEDEF;border-color:#3A3A40}.boot .bsso:hover{background:#18181B}
 @media(max-width:600px){.bhint,.bact{padding-left:0}.lstep{grid-template-columns:18px 96px minmax(0,1fr)}}
+.bload{display:flex;flex-direction:column;gap:10px;padding:6px 0 4px}
+.bl-top{display:flex;justify-content:space-between;font-size:13.5px;color:#EDEDEF}
+.blbar{height:4px;background:#26262A;border-radius:2px;overflow:hidden}
+.blbar b{display:block;height:100%;width:0;background:#EDEDEF;border-radius:2px;transition:width .35s ease}
+.bl-step{font:12.5px var(--mono);color:#8A8A93}
+.bl-step::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border:1.5px solid #8A8A93;border-top-color:#EDEDEF;border-radius:50%;vertical-align:-1px;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:1100px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.c2,.c2e,.c3{grid-template-columns:minmax(0,1fr)}.qcard{grid-template-columns:minmax(0,1fr)}.qcard>div+div{border-left:0;border-top:1px solid var(--border)}}
 @media(max-width:820px){
 .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -609,6 +616,17 @@ function startLogin(){clearInterval(lpTimer);clearTimeout(bootTimer);
  const p=pending().length,L=[['dim','twyn control plane 1.0 · operator login'],['ok','✓ api.twyn.internal reachable · 42ms'],['ok','✓ prod-eu-1 · 4/4 nodes ready'],['ok',`✓ twin-eu-1 synced · TFS ${f3(S.tfs())}`],[p?'warn':'ok',p?`! ${p} decisions awaiting approval`:'✓ approval queue clear'],['dim','awaiting credentials ']];
  const out=$('#bootout');let n=RM?L.length:0;
  const draw=()=>{if(!$('#bootout'))return;out.innerHTML=L.slice(0,n).map(([c,s],i)=>`<div class="tl-${c}">${esc(s)}${i===L.length-1?'<span class="cur"></span>':''}</div>`).join('');if(n<L.length){n++;bootTimer=setTimeout(draw,260)}};draw()}
+
+let signing=false;
+function signIn(u){if(signing)return;signing=true;clearTimeout(bootTimer);
+ const out=$('#bootout'),box=$('.bfields'),cur=out.querySelector('.cur');if(cur)cur.remove();
+ box.innerHTML=`<div class="bload" role="status" aria-live="polite"><div class="bl-top"><span>Signing in as ${esc(USERS[u].name)}</span><span class="mono" id="blpct">0%</span></div><div class="blbar"><b id="blb"></b></div><div class="bl-step" id="blstep">authenticating…</div></div>`;
+ const steps=[[18,'info','› authenticating '+u+'…','authenticating…'],[42,'ok','✓ credentials accepted · role '+u,'checking role…'],[66,'ok','✓ session token issued · expires in 60m','issuing session…'],[88,'dim','› loading workspace prod-eu-1…','loading workspace…'],[100,'ok','✓ ready','opening mission control…']];
+ let k=0;const gap=RM?60:360;
+ const next=()=>{if(!$('#blb')){signing=false;return}
+  if(k<steps.length){const [pc,c,line,lbl]=steps[k++];out.insertAdjacentHTML('beforeend',`<div class="tl-${c}">${esc(line)}</div>`);out.scrollTop=out.scrollHeight;$('#blb').style.width=pc+'%';$('#blpct').textContent=pc+'%';$('#blstep').textContent=lbl;setTimeout(next,gap)}
+  else{signing=false;S.role=u;S.loggedIn=true;store.set('role',u);store.set('in',true);location.hash='overview';render();toast(`Signed in as ${USERS[u].name} (${u})`,'ok')}};
+ setTimeout(next,RM?0:120)}
 const ROLE_HINT={admin:'policy, overrides, cluster explorer',approver:'approve or reject escalations',viewer:'read-only security review'};
 V.login=()=>`<div class="login"><div class="l"><div class="brand" style="padding:0"><span class="logo"></span>TWYN</div>
  <h1>Trust by proof, not by permission.</h1>
@@ -825,7 +843,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='clns'){S.cl.n
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!busy())refresh()},0));
 document.addEventListener('submit',e=>{if(e.target.id==='tform'){e.preventDefault();const ti=$('#tin');runCmd(ti.value);ti.value='';return}
 if(e.target.id==='lform'){e.preventDefault();const u=$('#lu').value.trim().toLowerCase();if(!USERS[u]){toast('Unknown user: try admin, approver or viewer','crit');return}
- S.role=u;S.loggedIn=true;store.set('role',u);store.set('in',true);location.hash='overview';render();toast(`Signed in as ${USERS[u].name} (${u})`,'ok')}});
+ signIn(u)}});
 document.addEventListener('keydown',e=>{if(e.target.id!=='tin')return;const H=S.con.hist;
  if(e.key==='ArrowUp'&&H.length){S.con.hi=Math.min(H.length-1,S.con.hi+1);e.target.value=H[S.con.hi];e.preventDefault()}
  else if(e.key==='ArrowDown'){S.con.hi=Math.max(-1,S.con.hi-1);e.target.value=S.con.hi<0?'':H[S.con.hi];e.preventDefault()}
