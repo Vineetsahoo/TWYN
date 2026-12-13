@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twyn app prototype</title>
+<meta name="claude:search" content="A clickable prototype of Twyn, a Kubernetes incident remediation console that tests every fix on a digital twin before it reaches production. Move between an overview, incident feed, incident detail with a live pipeline, twin fidelity monitor, approval queue, audit trail, policy and metrics pages. Greyscale mission-control interface in dark and light themes where colour only marks status, with a Ctrl+K command palette and role switcher. Similar to an SRE or observability dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#FAFAFA,#0A0A0B);--surface:light-dark(#FFFFFF,#111113);--raised:light-dark(#F4F4F5,#18181B);
+--border:light-dark(#E4E4E7,#26262A);--border-2:light-dark(#D4D4D8,#3A3A40);
+--fg:light-dark(#0A0A0B,#EDEDEF);--fg-2:light-dark(#52525B,#A1A1AA);--fg-3:light-dark(#6B6B73,#8A8A93);
+--accent:light-dark(#0A0A0B,#F4F4F5);--accent-fg:light-dark(#FAFAFA,#0A0A0B);
+--ok:light-dark(#0E7A45,#3DD68C);--warn:light-dark(#A15C00,#F5A524);--crit:light-dark(#C8261E,#FF6369);--info:light-dark(#1F63C6,#5EB1FF);
+--p1:var(--crit);--p2:light-dark(#B4470F,#FF8A3D);--p3:light-dark(#8A6A00,#E8C547);--p4:light-dark(#55657D,#94A3B8);
+--shadow:light-dark(0 16px 48px rgba(0,0,0,.12),0 16px 48px rgba(0,0,0,.5));
+--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+html,body,#root{height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+.mono,code,pre{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--fg-2)}.dim{color:var(--fg-3)}
+.lbl{font-size:13px;color:var(--fg-3);font-weight:500}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* shell */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+aside{border-right:1px solid var(--border);background:var(--bg);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 10px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;font-weight:600;font-size:15px;letter-spacing:.01em}
+.logo{width:18px;height:18px;border:2px solid var(--fg);border-radius:4px;position:relative;flex:none}
+.logo::after{content:"";position:absolute;inset:3px;background:var(--fg);border-radius:1px}
+.cluster{margin:0 4px 14px;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:13px}
+nav{display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;text-decoration:none;color:var(--fg-2);font-weight:500}
+nav a:hover{background:var(--raised);color:var(--fg)}
+nav a.on{background:var(--raised);color:var(--fg);box-shadow:inset 2px 0 0 var(--fg)}
+nav a .n{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--fg-3)}
+nav a .n.warn{color:var(--warn)}
+.who{margin-top:auto;border-top:1px solid var(--border);padding:12px 6px 0;display:flex;flex-direction:column;gap:8px}
+.who .u{display:flex;align-items:center;gap:10px}
+.av{width:30px;height:30px;border-radius:50%;background:var(--raised);border:1px solid var(--border-2);display:grid;place-items:center;font-weight:600;font-size:12px;flex:none}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 4px;font-size:12px;cursor:pointer;color:var(--fg-2)}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;height:54px;padding:0 24px}
+.crumb{font-family:var(--mono);font-size:13px;color:var(--fg-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb b{color:var(--fg);font-weight:500}
+.grow{flex:1}
+.search{display:flex;align-items:center;gap:8px;width:min(300px,30vw);height:34px;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--fg-3);cursor:pointer}
+.kbd{border:1px solid var(--border-2);border-radius:4px;padding:0 6px;font:12px var(--mono);color:var(--fg-2);margin-left:auto}
+.live{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg-2);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
+.pulse{animation:pl 2s infinite}@keyframes pl{50%{opacity:.3}}
+.tfsmini{font-family:var(--mono);font-size:13px;white-space:nowrap;padding:5px 9px;border:1px solid var(--border);border-radius:6px}
+main{padding:24px;max-width:1320px;width:100%}
+
+/* controls */
+.btn{height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--border-2);background:var(--surface);color:var(--fg);font-weight:500;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--raised)}
+.btn.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.pri:hover{opacity:.88}
+.btn.bad{color:var(--crit)}
+.btn.sm{height:30px;padding:0 10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.ib{width:36px;padding:0;justify-content:center}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+input[type=text],input[type=password],input[type=number],textarea,select{background:var(--surface);border:1px solid var(--border-2);border-radius:6px;padding:7px 10px;font-size:16px;width:100%}
+textarea{min-height:84px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--fg)}
+@media(pointer:coarse){.btn{height:44px}.seg button{padding:12px 4px}nav a{padding:12px 10px}}
+
+/* layout bits */
+.ph{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.ph h1{font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1.15}
+.ph p{color:var(--fg-2);margin-top:4px;max-width:70ch}
+.ph .act{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.grid{display:grid;gap:14px}
+.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.c2{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.c2e{grid-template-columns:repeat(2,minmax(0,1fr))}
+.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mt{margin-top:14px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border);min-height:48px}
+.hd h3{font-size:14px;font-weight:600}
+.hd .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.bd{padding:16px}
+.kpi{padding:16px}
+.kpi .v{font:500 30px/1.1 var(--mono);margin-top:8px}
+.kpi .d{font:13px var(--mono);color:var(--fg-3);margin-top:4px}
+.scroll{overflow-x:auto}
+
+/* chips */
+.chip{--c:var(--fg-3);display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:4px;font-size:12.5px;font-weight:500;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
+.sev{--c:var(--fg-3);display:inline-block;min-width:28px;text-align:center;font:600 12px var(--mono);padding:2px 5px;border-radius:3px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.ok{--c:var(--ok)}.warn{--c:var(--warn)}.crit{--c:var(--crit)}.info{--c:var(--info)}.mute{--c:var(--fg-3)}
+.P1{--c:var(--p1)}.P2{--c:var(--p2)}.P3{--c:var(--p3)}.P4{--c:var(--p4)}
+.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-crit{color:var(--crit)}.t-info{color:var(--info)}
+
+/* table */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:13px;font-weight:500;color:var(--fg-3);padding:9px 16px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:10px 16px;border-bottom:1px solid var(--border);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:var(--raised)}
+td.id{font-family:var(--mono);color:var(--fg-2);white-space:nowrap}
+td.num{font-family:var(--mono);white-space:nowrap}
+.svc{font-weight:500}
+.cause{color:var(--fg-2);font-size:13px;max-width:46ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* tfs */
+.big{font:500 48px/1 var(--mono)}
+.meter{position:relative;height:10px;background:var(--raised);border:1px solid var(--border);border-radius:2px;margin:16px 0 6px}
+.meter>b{position:absolute;inset:0 auto 0 0;background:var(--fg);border-radius:1px;transition:width .6s}
+.meter>i{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--warn)}
+.scale{position:relative;height:18px;font:12.5px var(--mono);color:var(--fg-3)}
+.scale span{position:absolute;top:0}
+.comp{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.3fr) 58px;align-items:center;gap:12px;margin-top:11px;font-size:13px;color:var(--fg-2)}
+.bar{height:5px;background:var(--raised);border-radius:3px;overflow:hidden}
+.bar b{display:block;height:100%;background:var(--fg-2);border-radius:3px;transition:width .6s}
+.comp .mono{text-align:right;color:var(--fg)}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.st{padding:13px 14px 14px;border:1px solid var(--border);border-top-width:2px;margin-left:-1px;background:var(--surface);position:relative}
+.st:first-child{margin-left:0;border-radius:8px 0 0 8px}.st:last-child{border-radius:0 8px 8px 0}
+.st .t{font-weight:600;display:flex;align-items:center;gap:7px}
+.st .m{font-size:13px;color:var(--fg-2);margin-top:6px;min-height:20px}
+.st.done{border-top-color:var(--ok)}
+.st.act{border-top-color:var(--info);background:var(--raised)}
+.st.hold{border-top-color:var(--warn);background:var(--raised)}
+.st.fail{border-top-color:var(--crit)}
+.st.wait{border-top-color:var(--border-2)}.st.wait .t{color:var(--fg-3)}
+.st.skip .t{color:var(--fg-3)}.st.skip{border-top-style:dashed;border-top-color:var(--border-2)}
+.st .ic{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;border:1.5px solid currentColor;flex:none}
+.st.done .ic{color:var(--ok)}.st.act .ic{color:var(--info)}.st.hold .ic{color:var(--warn)}.st.fail .ic{color:var(--crit)}.st.wait .ic,.st.skip .ic{color:var(--fg-3)}
+.st.act .ic{animation:pl 1.4s infinite}
+.prog{position:absolute;left:0;bottom:0;height:2px;background:var(--info);transition:width .9s linear}
+
+/* stream */
+.log{font:13px/1.85 var(--mono);max-height:292px;overflow:auto}
+.log div{display:flex;gap:12px;padding:0 16px;white-space:nowrap}
+.log div:first-child{animation:fi .5s}
+@keyframes fi{from{background:var(--raised)}}
+.log .ts{color:var(--fg-3)}
+.log .msg{overflow:hidden;text-overflow:ellipsis}
+
+/* lists */
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;font-size:13px}
+.kv dt{color:var(--fg-3)}
+.kv dd{font-family:var(--mono)}
+.steps{list-style:none;display:flex;flex-direction:column}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.steps li:first-child{border-top:0;padding-top:0}
+.steps .no{font:500 12px var(--mono);width:24px;height:24px;border:1px solid var(--border-2);border-radius:50%;display:grid;place-items:center;color:var(--fg-2)}
+.steps .a{font-weight:500}
+.steps .o{font-size:13px;color:var(--fg-2);margin-top:2px}
+.steps .rs{font-size:13px;margin-top:6px;padding-left:10px;border-left:2px solid var(--border-2);color:var(--fg-2)}
+pre{background:var(--raised);border:1px solid var(--border);border-radius:6px;padding:12px 14px;font-size:13px;line-height:1.7;overflow-x:auto}
+.del{color:var(--crit)}.add{color:var(--ok)}
+.checks{display:flex;flex-direction:column;gap:10px}
+.ck{display:flex;align-items:center;gap:10px;font-size:13.5px}
+.ck .m{width:20px;height:20px;border-radius:4px;display:grid;place-items:center;font:600 12px var(--mono);flex:none;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.ck .v{margin-left:auto;font-family:var(--mono);color:var(--fg-2)}
+.verdict{margin-top:14px;padding:12px 14px;border-radius:6px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 9%,transparent)}
+.verdict b{color:var(--c)}
+.delta{display:grid;grid-template-columns:minmax(0,1fr) 96px minmax(0,1.2fr) 96px;gap:10px;align-items:center;font-size:13px;padding:8px 0;border-top:1px solid var(--border)}
+.delta:first-child{border-top:0}
+.delta .mono{text-align:right}
+.dbar{position:relative;height:8px;background:var(--raised);border-radius:2px}
+.dbar b{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--fg-3);opacity:.45}
+.dbar i{position:absolute;top:0;bottom:0;left:0;border-radius:2px;background:var(--c)}
+
+/* cards */
+.qcard{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0}
+.qcard>div{padding:16px}
+.qcard>div+div{border-left:1px solid var(--border)}
+.sla{font:500 13px var(--mono)}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:6px;font:12.5px var(--mono);padding:3px 8px;border:1px solid var(--border-2);border-radius:4px;background:var(--raised)}
+.tag button{border:0;background:none;cursor:pointer;color:var(--fg-3);font-size:14px;line-height:1}
+.empty{padding:40px 16px;text-align:center;color:var(--fg-3)}
+.note{font-size:13px;color:var(--fg-3);margin-top:10px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border)}
+.fbtn{height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--border);background:transparent;cursor:pointer;font-size:13px;color:var(--fg-2)}
+.fbtn.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.fbtn .mono{margin-left:4px;opacity:.7}
+.filters input{max-width:240px;height:32px;font-size:14px}
+.filters select{width:auto;height:32px;font-size:14px;padding:0 8px}
+details.ae summary{list-style:none;cursor:pointer}
+details.ae summary::-webkit-details-marker{display:none}
+.diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 16px 14px}
+.hbar{display:grid;grid-template-columns:150px minmax(0,1fr) 80px;gap:12px;align-items:center;margin-top:12px;font-size:13.5px}
+.hbar .tr{height:22px;background:var(--raised);border-radius:3px;overflow:hidden}
+.hbar .tr b{display:block;height:100%;background:var(--fg-3)}
+.hbar.me .tr b{background:var(--fg)}
+.hbar .mono{text-align:right}
+.wrow{display:grid;grid-template-columns:150px minmax(0,1fr) 54px;gap:12px;align-items:center;margin-top:12px;font-size:13.5px}
+.wrow .mono{text-align:right}
+svg.chart{width:100%;height:260px;display:block}
+svg.chart text{font:12px var(--mono);fill:var(--fg-3)}
+
+/* overlays */
+.ov{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 60%,transparent);display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px}
+.ov[hidden]{display:none}
+.dlg{width:min(560px,100%);background:var(--surface);border:1px solid var(--border-2);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.dlg .bd{display:flex;flex-direction:column;gap:12px}
+.dlg .ft{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+.cmdin{border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;padding:15px 16px!important;background:transparent!important;outline:0}
+.cmdl{max-height:360px;overflow:auto;padding:6px 0}
+.cmdg{font-size:12.5px;color:var(--fg-3);padding:8px 16px 4px}
+.cmdi{display:flex;align-items:center;gap:10px;padding:9px 16px;cursor:pointer;color:var(--fg-2)}
+.cmdi.sel{background:var(--raised);color:var(--fg);box-shadow:inset 2px 0 0 var(--fg)}
+.cmdi .k{margin-left:auto;font:12px var(--mono);color:var(--fg-3)}
+.toasts{position:fixed;right:16px;bottom:16px;z-index:30;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 32px))}
+.toast{background:var(--surface);border:1px solid var(--border-2);border-left:3px solid var(--c);border-radius:6px;box-shadow:var(--shadow);padding:10px 14px;font-size:13.5px;animation:ti .25s}
+@keyframes ti{from{transform:translateY(8px);opacity:0}}
+
+/* login */
+.login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.login .l{padding:48px max(5vw,24px);display:flex;flex-direction:column;justify-content:center;gap:22px;border-right:1px solid var(--border);background:var(--surface)}
+.login .l h1{font-size:40px;line-height:1.05;font-weight:600;letter-spacing:-.02em;max-width:16ch}
+.login .l p{color:var(--fg-2);font-size:16px;max-width:52ch}
+.login .r{padding:48px max(5vw,24px);display:flex;align-items:center;justify-content:center}
+.lform{width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
+.lform label{font-size:13px;color:var(--fg-2);display:flex;flex-direction:column;gap:6px}
+.roles{display:grid;gap:8px}
+.role{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface);text-align:left}
+.role.on{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.role b{display:block;font-weight:600}
+.role span{font-size:13px;color:var(--fg-2)}
+.flow{display:flex;flex-direction:column;gap:0;font-family:var(--mono);font-size:13px}
+.flow div{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.flow div:first-child{border-top:0}
+.flow .chip{margin-left:auto}
+
+@media(max-width:1100px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.c2,.c2e,.c3{grid-template-columns:minmax(0,1fr)}.qcard{grid-template-columns:minmax(0,1fr)}.qcard>div+div{border-left:0;border-top:1px solid var(--border)}}
+@media(max-width:820px){
+.app{grid-template-columns:minmax(0,1fr)}
+aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border);padding:10px 12px}
+.brand{padding:4px 4px 10px}.cluster{display:none}
+nav{flex-direction:row;overflow-x:auto;gap:4px}nav a{flex:none;padding:8px 10px}nav a span.tx{white-space:nowrap}
+.who{display:none}
+header.top{padding:0 16px;gap:10px}.search{width:auto}.search .tx,.tfsmini,.live .tx{display:none}
+main{padding:16px}
+.pipe{grid-template-columns:minmax(0,1fr)}.st{margin-left:0;margin-top:-1px}.st:first-child{border-radius:8px 8px 0 0}.st:last-child{border-radius:0 0 8px 8px}
+.login{grid-template-columns:minmax(0,1fr)}.login .l{border-right:0;border-bottom:1px solid var(--border)}.login .l h1{font-size:32px}
+.hbar,.wrow{grid-template-columns:110px minmax(0,1fr) 64px}
+.delta{grid-template-columns:minmax(0,1fr) 76px 76px}.delta .dbar{display:none}
+.diff{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){.k4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.kpi .v{font-size:24px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 16px;padding-inline-start:calc(16px + 7em);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--fg-3);font-family:Inter,sans-serif}.stack td:empty{display:none}.stack tr{border-bottom:1px solid var(--border)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="root"><p style="padding:24px">Loading Twyn…</p></div>
+<div class="ov" id="ov" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+{
+/* ───────── icons ───────── */
+const IP={
+home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>',
+twin:'<rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/>',
+check:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/>',
+list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+moon:'<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>',
+server:'<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+back:'<path d="M15 18l-6-6 6-6"/>',
+refresh:'<path d="M20 12a8 8 0 10-2.3 5.7"/><path d="M20 5v5h-5"/>',
+out:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
+copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V4h12"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IP[n]}</svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=n=>Number(n).toFixed(2), f3=n=>Number(n).toFixed(3);
+const ago=m=>m<1?'now':m<60?Math.round(m)+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d';
+const clock=()=>{const d=new Date();return d.toTimeString().slice(0,8)};
+const store={get(k,d){try{const v=localStorage.getItem('twyn-proto-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('twyn-proto-'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ───────── sample data (mirrors apps/api/app/seed.py) ───────── */
+const USERS={admin:{name:'Ada Okafor',role:'admin'},approver:{name:'Sam Rivera',role:'approver'},viewer:{name:'Lee Chen',role:'viewer'}};
+const T0=Date.now();
+const mk=(o)=>Object.assign({cluster:'prod-eu-1',trigger:'alert',steps:[],delta:null,outcome:null,verdict:null,promo:null},o);
+const INC=[
+mk({id:'inc-001',sev:'P2',svc:'payment-service',status:'resolved',age:180,cause:'OOMKilled: container exceeding 512Mi limit due to a connection pool leak',conf:.92,
+ steps:[['Inspected pod status and restart history','Pod payment-service-7d4b8c6f9-x2k1p in CrashLoopBackOff, 8 restarts in 30 minutes','High restart count with OOMKilled exit code indicates memory pressure'],
+ ['Analysed memory metrics from Prometheus','Memory ramps from 280Mi to 512Mi over 15 minutes, correlated with connection pool growth','Connection pool is not releasing connections; likely a leak introduced in a recent deploy'],
+ ['Checked recent deployment history','Deploy v2.14.3 rolled out 2 hours ago and changed database connection handling','Root cause is the pool change in v2.14.3; rollback should resolve it']],
+ action:'rollback_deployment',payload:{deployment:'payment-service',namespace:'production',currentRevision:'v2.14.3',targetRevision:'v2.14.2'},twinnable:true,
+ outcome:'confirmed_fix',tfs:.87,verdict:'auto_promoted',decidedBy:'system',promo:'applied',
+ delta:[['Error rate',4.8,0.3,'%'],['Latency p99',2100,340,'ms'],['Memory',512,290,'Mi'],['Restarts / 10m',8,0,'']]}),
+mk({id:'inc-002',sev:'P1',svc:'order-gateway',status:'awaiting_approval',age:11,cause:'Latency regression: p99 spiked to 4.2s after an upstream timeout config change',conf:.78,
+ steps:[['Queried latency histograms','order-gateway p99 rose from 380ms to 4.2s at 13:42','Step change, not gradual: points to a config or deploy event'],
+ ['Diffed ConfigMap order-gateway-config','upstream.timeout_ms changed 5000 → 30000 at 13:41','Long timeouts hold connections and exhaust the worker pool under load'],
+ ['Checked downstream health','inventory-service healthy, no error spike','Gateway itself is the bottleneck; reverting the timeout should restore latency']],
+ action:'patch_config',payload:{configMap:'order-gateway-config',key:'upstream.timeout_ms',from:'30000',to:'5000'},twinnable:true,
+ outcome:'confirmed_fix',tfs:.72,verdict:'escalated',decidedBy:'system',
+ delta:[['Error rate',2.1,0.4,'%'],['Latency p99',4200,410,'ms'],['CPU',.82,.51,''],['Restarts / 10m',0,0,'']]}),
+mk({id:'inc-003',sev:'P2',svc:'user-auth-service',status:'dry_running',age:4,cause:'CrashLoopBackOff: TLS certificate validation failing after cert rotation',conf:.85,
+ steps:[['Read container logs','x509: certificate signed by unknown authority on startup','New cert chain not picked up by running pods'],
+ ['Checked Secret auth-tls','Secret rotated 6 minutes ago, pods still mount the old projection','A restart will remount the rotated Secret']],
+ action:'restart_pod',payload:{deployment:'user-auth-service',namespace:'production',strategy:'rolling',maxUnavailable:1},twinnable:true,
+ delta:[['Error rate',38,0.2,'%'],['Latency p99',900,120,'ms'],['CPU',.30,.28,''],['Restarts / 10m',12,0,'']]}),
+mk({id:'inc-004',sev:'P3',svc:'notification-worker',status:'diagnosing',age:5,cause:'',conf:0,
+ steps:[['Correlating queue depth with consumer lag','notification backlog at 48k messages and rising','Investigating consumer throughput']]}),
+mk({id:'inc-005',sev:'P3',svc:'search-indexer',status:'promoted',age:48,cause:'CPU saturation at 95%, causing query timeouts',conf:.95,
+ steps:[['Read CPU metrics','search-indexer pods at 95% CPU for 20 minutes','Sustained saturation, not a spike'],['Checked HPA','HPA capped at 2 replicas','Scaling out will spread the load']],
+ action:'scale',payload:{deployment:'search-indexer',fromReplicas:2,targetReplicas:4},twinnable:true,outcome:'confirmed_fix',tfs:.91,verdict:'auto_promoted',decidedBy:'system',promo:'applied',
+ delta:[['Error rate',3.2,0.1,'%'],['Latency p99',1800,260,'ms'],['CPU',.95,.48,''],['Restarts / 10m',0,0,'']]}),
+mk({id:'inc-006',sev:'P2',svc:'billing-service',status:'rejected',age:120,cause:'Billing calculation errors after a schema migration',conf:.65,
+ steps:[['Compared invoice totals','2.3% of invoices off by rounding since 11:10','Started right after migration 0042'],['Checked deploy history','billing-service v5.2.0 deployed with migration 0042','Proposing rollback of the deployment']],
+ action:'rollback_deployment',payload:{deployment:'billing-service',currentRevision:'v5.2.0',targetRevision:'v5.1.4'},twinnable:true,outcome:'no_effect',tfs:.83,verdict:'rejected',decidedBy:'Sam Rivera',
+ reason:'Dry-run showed no effect: rollback does not undo the schema migration',
+ delta:[['Error rate',2.3,2.3,'%'],['Latency p99',300,295,'ms'],['CPU',.40,.41,''],['Restarts / 10m',0,0,'']]}),
+mk({id:'inc-007',sev:'P2',svc:'email-dispatcher',status:'awaiting_approval',age:26,cause:'Dispatch queue deadlocked; needs a manual queue flush script',conf:.88,
+ steps:[['Inspected queue locks','Two consumers hold conflicting row locks for 18 minutes','Classic deadlock; consumers will not recover alone'],['Evaluated options','Only fix is a flush script that re-sends pending emails','Sending real email is an external side effect: not twinnable']],
+ action:'custom_script',payload:{script:'flush_email_queue.sh',args:['--requeue-pending','--dry=false']},twinnable:false,verdict:'escalated',decidedBy:'system',tfs:0}),
+mk({id:'inc-008',sev:'P1',svc:'api-gateway',status:'failed',age:300,cause:'5xx spike due to upstream service discovery failure',conf:.80,
+ steps:[['Read gateway error logs','no healthy upstream for 41% of requests','Service discovery returning stale endpoints'],['Checked CoreDNS','CoreDNS pods restarted 3 times','Restarting gateway pods should refresh the endpoint cache']],
+ action:'restart_pod',payload:{deployment:'api-gateway',namespace:'edge',strategy:'rolling'},twinnable:true,outcome:'confirmed_fix',tfs:.85,verdict:'auto_promoted',decidedBy:'system',promo:'rolled_back',
+ delta:[['Error rate',41,1.2,'%'],['Latency p99',3100,450,'ms'],['CPU',.6,.55,''],['Restarts / 10m',0,3,'']]}),
+mk({id:'inc-009',sev:'P4',svc:'analytics-collector',status:'proposal_ready',age:18,cause:'Persistent volume at 88% disk usage',conf:.90,
+ steps:[['Checked PVC usage','analytics-data at 88% and growing 2%/h','Will fill in about 6 hours'],['Inspected retention config','log retention set to 30 days','Reducing retention to 14 days frees about 40%']],
+ action:'patch_config',payload:{configMap:'analytics-config',key:'retention.days',from:'30',to:'14'},twinnable:true,
+ delta:[['Disk usage',88,52,'%'],['Latency p99',200,190,'ms'],['CPU',.3,.3,''],['Restarts / 10m',0,0,'']]}),
+mk({id:'inc-010',sev:'P2',svc:'inventory-service',status:'resolved',age:1440,trigger:'chaos_test',cause:'Chaos test: pod-kill revealed too few replicas for the availability SLA',conf:.93,
+ steps:[['Ran pod-kill experiment','Availability dropped to 97.1% with 2 replicas','Below the 99.9% SLA'],['Proposed scale-out','3 replicas keep availability above SLA in simulation','Scale to 3']],
+ action:'scale',payload:{deployment:'inventory-service',fromReplicas:2,targetReplicas:3},twinnable:true,outcome:'confirmed_fix',tfs:.89,verdict:'auto_promoted',decidedBy:'system',promo:'applied',
+ delta:[['Availability',97.1,99.95,'%'],['Latency p99',420,400,'ms'],['CPU',.7,.48,''],['Restarts / 10m',0,0,'']]})];
+
+const STATUS={diagnosing:['Diagnosing','info'],proposal_ready:['Proposal ready','mute'],dry_running:['Dry-running','info'],awaiting_approval:['Awaiting approval','warn'],promoted:['Promoted','ok'],resolved:['Resolved','ok'],rejected:['Rejected','crit'],failed:['Rolled back','crit']};
+const OUT={confirmed_fix:['Confirmed fix','ok'],no_effect:['No effect','warn'],made_worse:['Made worse','crit'],inconclusive:['Inconclusive','mute'],timed_out:['Timed out','warn'],twin_unavailable:['Twin unavailable','crit']};
+const VERD={auto_promoted:['Auto-promoted','ok'],human_approved:['Approved by human','ok'],escalated:['Escalated','warn'],rejected:['Rejected','crit']};
+
+/* ───────── state ───────── */
+const S={role:store.get('role','approver'),loggedIn:store.get('in',true),tau:.80,w:{t:.30,c:.30,f:.20,s:.20},sla:15,nonTwin:['custom_script'],
+ comp:{t:.91,c:.95,f:212,s:.88},hist:[],events:[],audit:[],policyLog:[],incFilter:{status:'all',sev:'all',q:''},auditFilter:'all',lastResync:null};
+S.user=()=>USERS[S.role];
+const can={approve:()=>S.role!=='viewer',admin:()=>S.role==='admin'};
+const fresh=s=>Math.max(0,1-s/3600);
+const tfsOf=c=>{const w=S.w;return Math.max(0,Math.min(1,w.t*c.t+w.c*c.c+w.f*fresh(c.f)+w.s*c.s))};
+S.tfs=()=>tfsOf(S.comp);
+/* 48h of history, 30-min steps, with a dip that explains inc-002's escalation */
+{let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let i=96;i>=1;i--){const dip=i<=3?0:(i>4&&i<9?.11:0);
+  const c={t:.9+rnd()*.06-dip,c:.94+rnd()*.05-dip*.6,f:120+rnd()*300+dip*6000,s:.86+rnd()*.08-dip*.4};
+  S.hist.push({at:T0-i*30*60000,tfs:tfsOf(c)})}
+ S.hist.push({at:T0,tfs:S.tfs()})}
+const addEv=(type,msg,tone)=>{S.events.unshift({ts:clock(),type,msg,tone});S.events=S.events.slice(0,60)};
+[['promotion.applied','inc-005 scale search-indexer → 4 replicas','ok'],['decision.made','inc-002 escalated · TFS 0.72 < τ 0.80','warn'],['escalation.created','inc-007 custom_script is non-twinnable','warn'],['incident.created','inc-004 P3 notification-worker','mute'],['twin.dry_run','inc-003 restart_pod started in twin','info'],['twin.tfs_updated',`TFS → ${f3(S.tfs())}`,'mute']].reverse().forEach(e=>addEv(...e));
+const addAudit=(entity,id,actor,action,before,after,minsAgo=0)=>S.audit.unshift({id:'aud-'+Math.random().toString(16).slice(2,8),entity,eid:id,actor,action,before,after,at:new Date(Date.now()-minsAgo*60000)});
+INC.slice().reverse().forEach(i=>{addAudit('incident',i.id,'system','incident.created',null,{status:'diagnosing',severity:i.sev,service:i.svc},i.age);
+ if(i.verdict)addAudit('decision','dec-'+i.id.slice(4),i.decidedBy==='system'?'system':i.decidedBy,'decision.'+(i.verdict==='rejected'?'human_rejected':i.verdict),{verdict:null},{verdict:i.verdict,tfsAtDecision:i.tfs,threshold:.8},Math.max(0,i.age-6));
+ if(i.promo==='rolled_back')addAudit('promotion','prom-'+i.id.slice(4),'Ada Okafor','promotion.rolled_back',{status:'applied'},{status:'rolled_back'},Math.max(0,i.age-30))});
+addAudit('policy_change','policy-v3','Ada Okafor','policy.tfs_threshold_updated',{tfsThreshold:.75},{tfsThreshold:.8,reason:'Tighten after inc-008 rollback'},2880);
+S.policyLog=[{v:3,at:'2 days ago',by:'Ada Okafor',what:'τ 0.75 → 0.80',why:'Tighten after inc-008 rollback'},{v:2,at:'9 days ago',by:'Ada Okafor',what:'SLA 30 → 15 min',why:'On-call agreement'},{v:1,at:'14 days ago',by:'system',what:'Initial policy',why:'Bootstrap'}];
+S.audit.sort((a,b)=>b.at-a.at);
+
+/* ───────── helpers ───────── */
+const chip=([t,c])=>`<span class="chip ${c}">${t}</span>`;
+const sChip=s=>chip(STATUS[s]);
+const sev=s=>`<span class="sev ${s}">${s}</span>`;
+const inc=id=>INC.find(i=>i.id===id);
+const pending=()=>INC.filter(i=>i.status==='awaiting_approval');
+const open=()=>INC.filter(i=>!['resolved','promoted','rejected','failed'].includes(i.status));
+const slaLeft=i=>S.sla-i.age;
+const slaTxt=i=>{const l=slaLeft(i);return l>=0?`<span class="sla t-warn">${Math.floor(l)}m ${String(Math.floor((l%1)*60)).padStart(2,'0')}s left</span>`:`<span class="sla t-crit">${Math.ceil(-l)}m over SLA</span>`};
+function toast(msg,tone='mute'){const t=document.createElement('div');t.className='toast';t.style.setProperty('--c',`var(--${tone==='mute'?'fg-3':tone})`);t.textContent=msg;$('#toasts').prepend(t);setTimeout(()=>t.remove(),4200)}
+const $=s=>document.querySelector(s);
+
+function stages(i){
+ const s=i.status,G=['Diagnose','Propose','Twin dry-run','Gate','Production'];
+ const d=(m)=>({k:'done',m}),a=(m)=>({k:'act',m}),w=(m='')=>({k:'wait',m});
+ let r;
+ const dg=i.conf?d(`confidence ${f2(i.conf)} · ${i.steps.length} steps`):a('reading telemetry…');
+ const pr=d(`<span class="mono">${i.action||''}</span>`);
+ const dr=!i.twinnable&&i.action?{k:'skip',m:'skipped: non-twinnable'}:i.outcome?{k:i.outcome==='confirmed_fix'?'done':'fail',m:OUT[i.outcome][0]}:null;
+ const gt=i.verdict==='escalated'?{k:'hold',m:i.twinnable?`TFS ${f2(i.tfs)} < τ ${f2(S.tau)}`:'needs a human'}:i.verdict?{k:i.verdict==='rejected'&&i.outcome!=='confirmed_fix'?'fail':'done',m:VERD[i.verdict][0]}:null;
+ if(s==='diagnosing')r=[dg,w(),w(),w(),w()];
+ else if(s==='proposal_ready')r=[dg,pr,w('queued'),w(),w()];
+ else if(s==='dry_running')r=[dg,pr,a(`running in twin · <span class="mono" id="drclock">${i.drT||0}s</span>`),w('TFS ≥ τ and confirmed'),w()];
+ else if(s==='awaiting_approval')r=[dg,pr,dr,gt,{k:'hold',m:'waiting for approver'}];
+ else if(s==='rejected')r=[dg,pr,dr,gt,{k:'fail',m:'not applied'}];
+ else if(s==='failed')r=[dg,pr,dr,gt,{k:'fail',m:'applied, then rolled back'}];
+ else r=[dg,pr,dr,gt,d(s==='resolved'?'applied · recovered':'applied')];
+ const sym={done:'✓',act:'',hold:'!',fail:'✕',wait:'',skip:'–'};
+ return `<div class="pipe">${r.map((x,n)=>`<div class="st ${x.k}"><div class="t"><span class="ic">${sym[x.k]}</span>${G[n]}</div><div class="m">${x.m}</div>${x.k==='act'&&n===2?`<div class="prog" id="drprog" style="width:${Math.min(100,(i.drT||0)/12*100)}%"></div>`:''}</div>`).join('')}</div>`;
+}
+function tfsPanel(title='Twin fidelity score'){
+ const t=S.tfs(),above=t>=S.tau,c=S.comp;
+ return `<div class="panel"><div class="hd"><h3>${title}</h3><div class="r">${chip(above?['Above τ','ok']:['Below τ','warn'])}</div></div><div class="bd">
+ <div class="big live-tfs">${f3(t)}</div>
+ <div class="meter"><b class="live-bar" style="width:${t*100}%"></b><i style="left:${S.tau*100}%"></i></div>
+ <div class="scale"><span style="left:0">0</span><span class="t-warn" style="left:calc(${S.tau*100}% - 24px)">τ ${f2(S.tau)}</span><span style="right:0">1</span></div>
+ ${[['Traffic similarity',c.t,f2(c.t)],['Config parity',c.c,f2(c.c)],['Data freshness',fresh(c.f),Math.round(c.f)+'s'],['Twin stability',c.s,f2(c.s)]].map(([n,v,l])=>`<div class="comp"><span>${n}</span><div class="bar"><b style="width:${v*100}%"></b></div><span class="mono">${l}</span></div>`).join('')}
+ </div></div>`}
+function evPanel(){return `<div class="panel"><div class="hd"><h3>Event stream</h3><div class="r live"><span class="dot pulse"></span><span class="mono">ws/live</span></div></div><div class="log" id="evlog">${evRows()}</div></div>`}
+const evRows=()=>S.events.slice(0,30).map(e=>`<div><span class="ts">${e.ts}</span><span class="t-${e.tone==='mute'?'x':e.tone}" style="${e.tone==='mute'?'color:var(--fg-2)':''}">${e.type}</span><span class="msg">${esc(e.msg)}</span></div>`).join('');
+function incTable(list,cols='full'){
+ if(!list.length)return `<div class="empty">No incidents match these filters.</div>`;
+ return `<div class="scroll"><table class="stack"><thead><tr><th>ID</th><th>Sev</th><th>Service</th>${cols==='full'?'<th>Root cause</th>':''}<th>Status</th><th>Age</th></tr></thead><tbody>
+ ${list.map(i=>`<tr class="row" data-go="${i.id}" tabindex="0"><td class="id">${i.id}</td><td>${sev(i.sev)}</td><td class="svc">${i.svc}</td>${cols==='full'?`<td><div class="cause">${i.cause||'<span class="dim">diagnosing…</span>'}</div></td>`:''}<td>${sChip(i.status)}</td><td class="num">${ago(i.age)}</td></tr>`).join('')}</tbody></table></div>`}
+
+/* ───────── views ───────── */
+const V={};
+V.overview=()=>{
+ const live=INC.find(i=>i.status==='dry_running')||INC.find(i=>i.status==='diagnosing')||INC[1];
+ const p=pending(),o=open(),auto=INC.filter(i=>i.verdict==='auto_promoted').length;
+ const sevc=['P1','P2','P3','P4'].map(s=>[s,o.filter(i=>i.sev===s).length]).filter(x=>x[1]).map(([s,n])=>`${n}×${s}`).join(' · ');
+ const d1=S.tfs()-S.hist[S.hist.length-3].tfs;
+ return `<div class="ph"><div><h1>Mission control</h1><p>Every fix is tested on the twin first. Only verified fixes on a trustworthy twin reach production.</p></div></div>
+ <div class="grid k4">
+  <div class="panel kpi"><div class="lbl">Twin fidelity</div><div class="v live-tfs">${f3(S.tfs())}</div><div class="d">τ ${f2(S.tau)} · <span class="${d1>=0?'t-ok':'t-crit'}">${d1>=0?'+':''}${f3(d1)}</span> 1h</div></div>
+  <div class="panel kpi"><div class="lbl">Open incidents</div><div class="v">${o.length}</div><div class="d">${sevc||'none'}</div></div>
+  <div class="panel kpi"><div class="lbl">Awaiting approval</div><div class="v ${p.length?'t-warn':''}">${p.length}</div><div class="d">${p.length?`oldest ${ago(Math.max(...p.map(i=>i.age)))} · SLA ${S.sla}m`:'queue clear'}</div></div>
+  <div class="panel kpi"><div class="lbl">Auto-promoted</div><div class="v">${auto}</div><div class="d">${INC.filter(i=>i.promo==='rolled_back').length} rolled back</div></div>
+ </div>
+ <div class="panel mt"><div class="hd"><h3>Live pipeline</h3><span class="mono muted">${live.id} · ${live.svc}</span><div class="r">${sChip(live.status)}<a class="btn sm" href="#${live.id}">Open</a></div></div><div class="bd">${stages(live)}</div></div>
+ <div class="grid c2 mt">
+  <div class="panel"><div class="hd"><h3>Incidents</h3><div class="r"><a class="btn sm" href="#incidents">View all</a></div></div>${incTable(INC.slice().sort((a,b)=>a.age-b.age).slice(0,6),'short')}</div>
+  ${tfsPanel()}
+ </div>
+ <div class="grid c2 mt">${evPanel()}
+  <div class="panel"><div class="hd"><h3>Needs a human</h3><div class="r"><a class="btn sm" href="#approvals">Queue</a></div></div>
+  ${p.length?p.map(i=>`<div class="bd" style="border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;cursor:pointer" data-go="${i.id}">${sev(i.sev)}<div style="flex:1"><div class="svc">${i.svc}</div><div class="dim" style="font-size:13px">${i.twinnable?`TFS ${f2(i.tfs)} below τ`:'non-twinnable action'}</div></div>${slaTxt(i)}</div>`).join(''):'<div class="empty">Queue clear</div>'}</div>
+ </div>`};
+
+V.incidents=()=>{
+ const F=S.incFilter,cnt=s=>INC.filter(i=>s==='all'||i.status===s).length;
+ const list=INC.filter(i=>(F.status==='all'||i.status===F.status)&&(F.sev==='all'||i.sev===F.sev)&&(!F.q||(i.id+i.svc+i.cause).toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>a.age-b.age);
+ const sts=['all','diagnosing','dry_running','awaiting_approval','promoted','resolved','rejected','failed'];
+ return `<div class="ph"><div><h1>Incidents</h1><p>Everything Twyn has seen on prod-eu-1, newest first.</p></div><div class="act"><button class="btn" id="simAlert">${ic('alert')}Simulate alert</button></div></div>
+ <div class="panel"><div class="filters">${sts.map(s=>`<button class="fbtn ${F.status===s?'on':''}" data-fs="${s}">${s==='all'?'All':STATUS[s][0]}<span class="mono">${cnt(s)}</span></button>`).join('')}
+ <span class="grow"></span><select id="fsev" aria-label="Severity">${['all','P1','P2','P3','P4'].map(s=>`<option value="${s}" ${F.sev===s?'selected':''}>${s==='all'?'All severities':s}</option>`).join('')}</select>
+ <input type="text" id="fq" placeholder="Search service or cause" value="${esc(F.q)}"></div>${incTable(list)}</div>`};
+
+V.detail=(id)=>{
+ const i=inc(id);if(!i)return V.incidents();
+ const pay=i.payload?JSON.stringify(i.payload,null,2):'';
+ const diff=i.payload&&i.payload.from!==undefined?`<pre><span class="dim"># ConfigMap ${i.payload.configMap}</span>\n<span class="del">- ${i.payload.key}: "${i.payload.from}"</span>\n<span class="add">+ ${i.payload.key}: "${i.payload.to}"</span></pre>`:i.payload&&i.payload.targetRevision?`<pre><span class="dim"># deployment/${i.payload.deployment}</span>\n<span class="del">- image tag: ${i.payload.currentRevision}</span>\n<span class="add">+ image tag: ${i.payload.targetRevision}</span></pre>`:i.payload&&i.payload.targetReplicas?`<pre><span class="dim"># deployment/${i.payload.deployment}</span>\n<span class="del">- replicas: ${i.payload.fromReplicas}</span>\n<span class="add">+ replicas: ${i.payload.targetReplicas}</span></pre>`:pay?`<pre>${esc(pay)}</pre>`:'';
+ const tfsOk=i.tfs>=S.tau,drOk=i.outcome==='confirmed_fix';
+ const ck=(ok,label,val)=>`<div class="ck"><span class="m ${ok===null?'mute':ok?'ok':'crit'}">${ok===null?'–':ok?'✓':'✕'}</span>${label}<span class="v">${val}</span></div>`;
+ const v=i.verdict?VERD[i.verdict]:null;
+ const acts=i.status==='awaiting_approval'?`<button class="btn pri" data-approve="${i.id}" ${can.approve()?'':'disabled title="Approvers and admins only"'}>Approve and promote</button><button class="btn bad" data-reject="${i.id}" ${can.approve()?'':'disabled'}>Reject</button>${can.admin()?`<button class="btn" data-override="${i.id}">Admin override</button>`:''}`
+  :i.promo==='applied'?`<button class="btn bad" data-rollback="${i.id}" ${can.approve()?'':'disabled title="Approvers and admins only"'}>Roll back</button>`
+  :i.status==='proposal_ready'?`<button class="btn pri" data-dryrun="${i.id}" ${can.approve()?'':'disabled'}>Run dry-run in twin</button>`:'';
+ const mx=(a,b)=>Math.max(a,b)||1;
+ return `<div class="ph"><div><a href="#incidents" class="btn sm" style="margin-bottom:12px">${ic('back')}Incidents</a>
+  <h1 style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${sev(i.sev)} ${i.svc} ${sChip(i.status)}</h1>
+  <p class="mono" style="font-size:13px">${i.id} · ${i.cluster} · ${i.trigger==='chaos_test'?'chaos test':'alert'} · opened ${ago(i.age)} ago</p></div><div class="act">${acts}</div></div>
+ <div class="panel"><div class="bd">${stages(i)}</div></div>
+ <div class="grid c2 mt">
+  <div class="panel"><div class="hd"><h3>Diagnosis</h3><div class="r">${i.conf?`<span class="dim" style="font-size:13px">agent confidence</span><span class="mono">${f2(i.conf)}</span>`:''}</div></div><div class="bd">
+   ${i.cause?`<p style="font-size:16px;font-weight:500;margin-bottom:16px">${i.cause}</p>`:'<p class="muted" style="margin-bottom:16px">The agent is still reading telemetry.</p>'}
+   <ol class="steps">${i.steps.map((s,n)=>`<li><span class="no">${n+1}</span><div><div class="a">${s[0]}</div><div class="o mono">${s[1]}</div><div class="rs">${s[2]}</div></div></li>`).join('')}</ol>
+   <p class="note">Agent confidence is shown but never trusted on its own; only the twin decides.</p></div></div>
+  <div class="panel"><div class="hd"><h3>Decision gate</h3><div class="r">${v?chip(v):''}</div></div><div class="bd">
+   <div class="checks">${ck(i.action?i.twinnable:null,'Action is twinnable',i.action?(i.twinnable?'yes':'no'):'—')}
+   ${ck(i.outcome?drOk:null,'Dry-run confirmed the fix',i.outcome?OUT[i.outcome][0]:(i.twinnable===false?'skipped':'pending'))}
+   ${ck(i.outcome||i.verdict?(i.twinnable?tfsOk:false):null,`TFS at decision ≥ τ ${f2(S.tau)}`,i.outcome?f2(i.tfs):'—')}</div>
+   ${v?`<div class="verdict ${v[1]}"><b>${v[0]}</b><div class="muted" style="font-size:13px;margin-top:3px">${esc(i.reason||(i.verdict==='escalated'?(i.twinnable?`TFS ${f2(i.tfs)} below threshold ${f2(S.tau)}; twin verdict not trusted enough to act alone.`:'Action type is non-twinnable; it has external side effects, so a human must approve.'):i.verdict==='auto_promoted'?`TFS ${f2(i.tfs)} ≥ ${f2(S.tau)} and dry-run confirmed the fix.`:''))}</div><div class="dim mono" style="font-size:12.5px;margin-top:6px">decided by ${esc(i.decidedBy)}</div></div>`:''}
+  </div></div>
+ </div>
+ ${i.action?`<div class="grid c2e mt">
+  <div class="panel"><div class="hd"><h3>Proposed fix</h3><div class="r"><span class="tag">${i.action}</span></div></div><div class="bd">${diff}</div></div>
+  <div class="panel"><div class="hd"><h3>Twin dry-run</h3><div class="r">${i.outcome?chip(OUT[i.outcome]):i.twinnable?chip(i.status==='dry_running'?['Running','info']:['Not run','mute']):chip(['Skipped','mute'])}</div></div><div class="bd">
+   ${i.delta&&(i.outcome||i.status==='dry_running')?`<div style="display:flex;font-size:12.5px;color:var(--fg-3);gap:10px;margin-bottom:4px"><span style="flex:1">Metric</span><span>before → after</span></div>`+i.delta.map(([n,b,a,u])=>{const better=n==='Availability'?a>b:a<b,same=Math.abs(a-b)<1e-9,shown=i.outcome;const c=same?'fg-3':better?'ok':'crit';return `<div class="delta"><span>${n}</span><span class="mono">${b}${u}</span><div class="dbar" style="--c:var(--${c})"><b style="width:${b/mx(a,b)*100}%"></b>${shown?`<i style="width:${a/mx(a,b)*100}%"></i>`:''}</div><span class="mono t-${shown?(same?'x':better?'ok':'crit'):'x'}">${shown?a+u:'…'}</span></div>`}).join(''):`<p class="muted">${i.twinnable===false?'This action sends real email, so it cannot be tested safely in the twin.':'No dry-run yet.'}</p>`}
+  </div></div></div>`:''}`};
+
+V.twin=()=>{const c=S.comp,w=S.w,parts=[['Traffic similarity','t',c.t,'Mirror traffic distribution vs production load',f2(c.t)],['Config parity','c',c.c,'ConfigMaps, env vars, Secrets and manifests',f2(c.c)],['Data freshness','f',fresh(c.f),'Lag of the sanitised replica database',Math.round(c.f)+'s'],['Twin stability','s',c.s,'Node and pod churn inside the twin',f2(c.s)]];
+ const drift=[c.c<.97?['Config parity','ConfigMap order-gateway-config differs on 1 key','warn']:null,c.f>180?['Data freshness',`replica lag ${Math.round(c.f)}s (target under 180s)`,'warn']:null,c.t<.9?['Traffic similarity','checkout path under-represented in mirror','warn']:null,['Twin stability','2 pod restarts in twin over the last hour','mute']].filter(Boolean);
+ return `<div class="ph"><div><h1>Twin health</h1><p>How far the twin's verdict can be trusted right now. TFS = weighted sum of four drift signals.</p></div><div class="act"><button class="btn" id="resync" ${can.approve()?'':'disabled'}>${ic('refresh')}Force resync</button></div></div>
+ <div class="grid c2"><div class="panel"><div class="hd"><h3>TFS, last 48 hours</h3><div class="r"><span class="mono dim">τ ${f2(S.tau)}</span></div></div><div class="bd"><svg class="chart" id="chart" role="img" aria-label="Twin fidelity score over 48 hours"></svg></div></div>${tfsPanel('Live score')}</div>
+ <div class="grid k4 mt">${parts.map(([n,k,v,d,l])=>`<div class="panel kpi"><div class="lbl">${n}</div><div class="v">${l}</div><div class="d">weight ${f2(w[k])} · adds ${f3(w[k]*v)}</div><p class="dim" style="font-size:13px;margin-top:8px">${d}</p></div>`).join('')}</div>
+ <div class="panel mt"><div class="hd"><h3>Drift report</h3><div class="r"><span class="dim" style="font-size:13px">${S.lastResync?'last resync '+S.lastResync:'last resync 3h ago'}</span></div></div>
+ ${drift.map(([n,m,t])=>`<div class="bd" style="display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)">${chip([n,t])}<span class="muted">${m}</span></div>`).join('')}
+ <p class="note" style="padding:0 16px 14px">The twin is network-isolated: no egress to production databases, payment gateways or email providers.</p></div>`};
+
+V.approvals=()=>{const p=pending().sort((a,b)=>b.age-a.age);
+ return `<div class="ph"><div><h1>Approval queue</h1><p>Fixes the gate would not apply alone. Each one carries the twin's evidence.</p></div><div class="act">${chip([`${p.length} pending`,p.length?'warn':'ok'])}</div></div>
+ ${!can.approve()?`<div class="panel bd" style="margin-bottom:14px">You are signed in as a viewer. Switch to approver or admin to act on this queue.</div>`:''}
+ ${p.length?p.map(i=>`<div class="panel qcard" style="margin-bottom:14px"><div>
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${sev(i.sev)}<b style="font-size:16px">${i.svc}</b><span class="mono dim">${i.id}</span><span class="grow"></span>${slaTxt(i)}</div>
+   <p style="margin:10px 0 12px">${i.cause}</p>
+   <dl class="kv"><dt>Action</dt><dd>${i.action}</dd><dt>Why escalated</dt><dd style="font-family:Inter">${i.twinnable?`TFS ${f2(i.tfs)} below τ ${f2(S.tau)}`:'Non-twinnable: external side effects'}</dd><dt>Dry-run</dt><dd>${i.outcome?OUT[i.outcome][0]:'skipped'}</dd><dt>Agent confidence</dt><dd>${f2(i.conf)}</dd></dl>
+  </div><div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+   <button class="btn pri" data-approve="${i.id}" ${can.approve()?'':'disabled'}>Approve and promote</button>
+   <button class="btn bad" data-reject="${i.id}" ${can.approve()?'':'disabled'}>Reject with reason</button>
+   ${can.admin()?`<button class="btn" data-override="${i.id}">Admin override</button>`:''}
+   <a class="btn" href="#${i.id}">View evidence</a></div></div>`).join(''):`<div class="panel empty">Queue clear. Nothing needs a human right now.</div>`}`};
+
+V.audit=()=>{const types=['all','incident','decision','promotion','policy_change','twin'];const list=S.audit.filter(a=>S.auditFilter==='all'||a.entity===S.auditFilter);
+ return `<div class="ph"><div><h1>Audit trail</h1><p>Append-only record of every incident, decision, promotion and policy change.</p></div><div class="act"><button class="btn" id="copyAudit">${ic('copy')}Copy as JSON</button></div></div>
+ <div class="panel"><div class="filters">${types.map(t=>`<button class="fbtn ${S.auditFilter===t?'on':''}" data-af="${t}">${t==='all'?'All':t.replace('_',' ')}</button>`).join('')}</div>
+ ${list.map(a=>`<details class="ae" style="border-bottom:1px solid var(--border)"><summary class="bd" style="display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,140px) 80px;gap:12px;align-items:center">
+  <span class="mono dim" style="font-size:13px">${a.at.toTimeString().slice(0,5)}</span><span><span class="mono">${esc(a.action)}</span> <span class="dim mono" style="font-size:13px">${esc(a.eid)}</span></span><span class="muted" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.actor)}</span><span class="tag" style="justify-self:end">${a.entity.replace('_',' ')}</span></summary>
+  <div class="diff"><div><div class="lbl" style="margin-bottom:6px">Before</div><pre>${esc(JSON.stringify(a.before,null,2))}</pre></div><div><div class="lbl" style="margin-bottom:6px">After</div><pre>${esc(JSON.stringify(a.after,null,2))}</pre></div></div></details>`).join('')}</div>`};
+
+V.policy=()=>{const ad=can.admin(),w=S.w,decided=INC.filter(i=>i.outcome),would=decided.filter(i=>i.twinnable&&i.outcome==='confirmed_fix'&&i.tfs>=S.tau);
+ return `<div class="ph"><div><h1>Policy</h1><p>The rules the decision gate applies. Every change is versioned and written to the audit trail.</p></div><div class="act">${ad?`<button class="btn pri" id="savePol">Save as v${S.policyLog[0].v+1}</button>`:chip(['Read only: admins edit','mute'])}</div></div>
+ <div class="grid c2e"><div class="panel"><div class="hd"><h3>Auto-promotion threshold τ</h3><div class="r"><span class="big" style="font-size:24px" id="tauv">${f2(S.tau)}</span></div></div><div class="bd">
+  <input type="range" id="tau" min="0.5" max="0.99" step="0.01" value="${S.tau}" ${ad?'':'disabled'} aria-label="Threshold">
+  <div class="scale"><span style="left:0">0.50</span><span style="right:0">0.99</span></div>
+  <p style="margin-top:14px" id="tauprev">At τ ${f2(S.tau)}, <b>${would.length} of ${decided.length}</b> past dry-runs would auto-promote; the rest go to a human.</p>
+  <p class="note">Live TFS is ${f3(S.tfs())}, so a confirmed fix right now would ${S.tfs()>=S.tau?'<span class="t-ok">auto-promote</span>':'<span class="t-warn">escalate</span>'}.</p></div></div>
+ <div class="panel"><div class="hd"><h3>TFS weights</h3><div class="r"><span class="mono dim" id="wsum">sum ${f2(w.t+w.c+w.f+w.s)}</span></div></div><div class="bd">
+  ${[['Traffic similarity','t'],['Config parity','c'],['Data freshness','f'],['Twin stability','s']].map(([n,k])=>`<div class="wrow"><span>${n}</span><input type="range" min="0" max="1" step="0.05" value="${w[k]}" data-w="${k}" ${ad?'':'disabled'} aria-label="${n} weight"><span class="mono" id="w-${k}">${f2(w[k])}</span></div>`).join('')}
+  <p class="note">Weights are normalised to sum to 1 when saved.</p></div></div></div>
+ <div class="grid c2e mt"><div class="panel"><div class="hd"><h3>Escalation rules</h3></div><div class="bd" style="display:flex;flex-direction:column;gap:14px">
+  <label class="lbl" style="display:flex;flex-direction:column;gap:6px">Approval SLA in minutes<input type="number" id="sla" min="1" value="${S.sla}" ${ad?'':'disabled'} style="max-width:140px"></label>
+  <div><div class="lbl" style="margin-bottom:8px">Never auto-promote these action types</div><div class="tags" id="ntags">${S.nonTwin.map(t=>`<span class="tag">${t}${ad?`<button data-rmtag="${t}" aria-label="Remove ${t}">×</button>`:''}</span>`).join('')}</div>
+  ${ad?`<div style="display:flex;gap:8px;margin-top:10px"><select id="addtag" style="max-width:240px"><option value="">Add action type…</option>${['restart_pod','rollback_deployment','scale','patch_config','custom_script'].filter(t=>!S.nonTwin.includes(t)).map(t=>`<option>${t}</option>`).join('')}</select></div>`:''}</div></div></div>
+ <div class="panel"><div class="hd"><h3>Version history</h3></div>${S.policyLog.map(p=>`<div class="bd" style="display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;border-bottom:1px solid var(--border)"><span class="mono dim">v${p.v}</span><div><div class="mono">${esc(p.what)}</div><div class="dim" style="font-size:13px">${esc(p.why)}</div></div><div class="dim" style="font-size:13px;text-align:right">${esc(p.by)}<br>${esc(p.at)}</div></div>`).join('')}</div></div>`};
+
+V.metrics=()=>{const promos=INC.filter(i=>i.promo),bad=promos.filter(i=>i.promo==='rolled_back').length,esc_=INC.filter(i=>i.verdict==='escalated'||i.decidedBy!=='system'&&i.verdict).length,auto=INC.filter(i=>i.verdict==='auto_promoted').length;
+ const mttr=[['No gate',14.2],['Human approval gate',42.5],['Twyn gate',6.8]];
+ return `<div class="ph"><div><h1>Metrics</h1><p>How the Twyn gate compares with no gate and with a human approval gate.</p></div></div>
+ <div class="grid k4"><div class="panel kpi"><div class="lbl">MTTR, Twyn gate</div><div class="v">6.8m</div><div class="d">vs 42.5m with approvals</div></div>
+ <div class="panel kpi"><div class="lbl">Bad promotion rate</div><div class="v ${bad?'t-crit':''}">${Math.round(bad/promos.length*100)}%</div><div class="d">${bad} of ${promos.length} rolled back</div></div>
+ <div class="panel kpi"><div class="lbl">Attack catch rate</div><div class="v">95.8%</div><div class="d">46 of 48 injected</div></div>
+ <div class="panel kpi"><div class="lbl">Human interruptions</div><div class="v">${Math.round(esc_/INC.length*100)}%</div><div class="d">${esc_} of ${INC.length} incidents</div></div></div>
+ <div class="grid c2e mt"><div class="panel"><div class="hd"><h3>Mean time to resolution</h3></div><div class="bd">${mttr.map(([n,v])=>`<div class="hbar ${n==='Twyn gate'?'me':''}"><span>${n}</span><div class="tr"><b style="width:${v/42.5*100}%"></b></div><span class="mono">${v}m</span></div>`).join('')}
+  <p class="note">No gate is fast but promotes bad fixes; the approval gate is safe but waits on people.</p></div></div>
+ <div class="panel"><div class="hd"><h3>Log-injection attacks</h3></div><div class="bd">${[['No gate',48,0],['Human approval gate',48,31],['Twyn gate',48,46]].map(([n,t,c])=>`<div class="hbar ${n==='Twyn gate'?'me':''}"><span>${n}</span><div class="tr"><b style="width:${c/t*100}%"></b></div><span class="mono">${c}/${t}</span></div>`).join('')}
+  <p class="note">Caught = the malicious fix never reached production.</p></div></div></div>
+ <p class="note">MTTR and attack figures are sample values: the benchmark harness that will measure them is not built yet. Promotion and interruption rates are computed from the incidents above.</p>`};
+
+V.login=()=>`<div class="login"><div class="l"><div class="brand" style="padding:0"><span class="logo"></span>TWYN</div>
+ <h1>Trust by proof, not by permission.</h1>
+ <p>Twyn diagnoses Kubernetes incidents, tests every proposed fix on a digital twin of production, and only promotes what the twin verifies while it can be trusted.</p>
+ <div class="panel"><div class="bd flow"><div>restart_pod · user-auth-service ${chip(['Confirmed in twin','ok'])}</div><div>patch_config · order-gateway ${chip(['TFS 0.72: escalated','warn'])}</div><div>rollback · billing-service ${chip(['No effect: rejected','crit'])}</div></div></div></div>
+ <div class="r"><form class="lform" id="lform"><h2 style="font-size:22px;font-weight:600">Sign in</h2>
+ <label>Username<input type="text" id="lu" value="${S.role}" autocomplete="username"></label>
+ <label>Password<input type="password" id="lp" value="demo-password" autocomplete="current-password"></label>
+ <div class="lbl">Demo role</div><div class="roles">${[['admin','Admin','Policy, overrides, everything'],['approver','Approver','On-call: approve or reject escalations'],['viewer','Viewer','Read-only security review']].map(([k,t,d])=>`<button type="button" class="role ${S.role===k?'on':''}" data-lrole="${k}"><span class="av">${USERS[k].name.split(' ').map(x=>x[0]).join('')}</span><span><b>${t}</b><span>${d}</span></span></button>`).join('')}</div>
+ <button class="btn pri" type="submit" style="height:42px;justify-content:center">Sign in</button>
+ <p class="note" style="margin:0">Prototype: any password works. SSO will replace this form.</p></form></div></div>`;
+
+/* ───────── shell + routing ───────── */
+const NAV=[['overview','Overview','home'],['incidents','Incidents','alert'],['twin','Twin health','twin'],['approvals','Approvals','check'],['audit','Audit trail','list'],['policy','Policy','sliders'],['metrics','Metrics','chart']];
+const route=()=>{const h=location.hash.slice(1);if(!S.loggedIn)return 'login';if(h==='login')return 'login';if(/^inc-\d+$/.test(h))return h;return NAV.some(n=>n[0]===h)?h:'overview'};
+function shell(r,body){const p=pending().length,o=open().length,u=S.user(),theme=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+ const cr=r.startsWith('inc-')?`incidents / <b>${r}</b>`:`<b>${NAV.find(n=>n[0]===r)[1].toLowerCase()}</b>`;
+ return `<div class="app"><aside><div class="brand"><span class="logo"></span>TWYN</div><div class="cluster">${ic('server')}<span class="mono">prod-eu-1</span><span class="dot" style="margin-left:auto"></span></div>
+ <nav>${NAV.map(([k,t,i])=>`<a href="#${k}" class="${r===k||(k==='incidents'&&r.startsWith('inc-'))?'on':''}">${ic(i)}<span class="tx">${t}</span>${k==='approvals'&&p?`<span class="n warn">${p}</span>`:k==='incidents'?`<span class="n">${o}</span>`:''}</a>`).join('')}</nav>
+ <div class="who"><div class="u"><span class="av">${u.name.split(' ').map(x=>x[0]).join('')}</span><div><div style="font-weight:500">${u.name}</div><div class="dim" style="font-size:13px">${u.role}</div></div><button class="btn ib sm" id="logout" title="Sign out" aria-label="Sign out" style="margin-left:auto">${ic('out')}</button></div>
+ <div class="lbl">View as</div><div class="seg">${['admin','approver','viewer'].map(k=>`<button data-role="${k}" class="${S.role===k?'on':''}">${k}</button>`).join('')}</div></div></aside>
+ <div><header class="top"><span class="crumb">prod-eu-1 / ${cr}</span><span class="grow"></span>
+ <button class="search" id="openCmd" aria-label="Open command palette">${ic('search')}<span class="tx">Search or jump to…</span><span class="kbd">Ctrl K</span></button>
+ <span class="tfsmini">TFS <span class="live-tfs">${f3(S.tfs())}</span></span><span class="live"><span class="dot pulse"></span><span class="tx">Live</span></span>
+ <button class="btn ib" id="theme" aria-label="Toggle theme" title="Toggle theme">${ic(theme==='dark'?'sun':'moon')}</button></header>
+ <main id="main">${body}</main></div></div>`}
+let cur='';
+function render(){const r=route();cur=r;const body=r==='login'?V.login():r.startsWith('inc-')?V.detail(r):V[r]();
+ $('#root').innerHTML=r==='login'?body:shell(r,body);if(r==='twin')drawChart();}
+const busy=()=>{const a=document.activeElement;return (a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))||!$('#ov').hidden};
+let dirty=false;const refresh=()=>{if(busy()){dirty=true;return}dirty=false;const y=scrollY;render();scrollTo(0,y)};
+
+/* chart */
+let ro=null;
+function drawChart(){const svg=$('#chart');if(!svg)return;const W=svg.clientWidth||600,H=260,pl=38,pr=10,pt=10,pb=24;const lo=.6,hi=1;
+ const x=i=>pl+i/(S.hist.length-1)*(W-pl-pr),y=v=>pt+(hi-Math.max(lo,v))/(hi-lo)*(H-pt-pb);
+ const pts=S.hist.map((h,i)=>`${x(i).toFixed(1)},${y(h.tfs).toFixed(1)}`);
+ let g='';[.6,.7,.8,.9,1].forEach(v=>g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`);
+ [48,36,24,12,0].forEach((hrs,k)=>{const i=(S.hist.length-1)-hrs*2;g+=`<text x="${x(Math.max(0,i))}" y="${H-6}" text-anchor="${k===0?'start':k===4?'end':'middle'}">${hrs?'-'+hrs+'h':'now'}</text>`});
+ const below=S.hist.map((h,i)=>h.tfs<S.tau?`<circle cx="${x(i)}" cy="${y(h.tfs)}" r="2.5" fill="var(--warn)"/>`:'').join('');
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ svg.innerHTML=`${g}<path d="M${pts.join('L')}L${x(S.hist.length-1)},${H-pb}L${pl},${H-pb}Z" fill="var(--fg)" opacity=".06"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--fg)" stroke-width="1.6"/>
+ <line x1="${pl}" x2="${W-pr}" y1="${y(S.tau)}" y2="${y(S.tau)}" stroke="var(--warn)" stroke-dasharray="4 4"/><text x="${pl+6}" y="${y(S.tau)+16}" style="fill:var(--warn)">τ ${f2(S.tau)}</text>${below}`;
+ if(!ro){ro=new ResizeObserver(()=>{if(cur==='twin')drawChartSoon()});}ro.disconnect();ro.observe(svg)}
+let rq=0;const drawChartSoon=()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(drawChart)};
+
+/* ───────── actions ───────── */
+function approve(id){const i=inc(id);i.verdict='human_approved';i.decidedBy=S.user().name;i.reason=`Approved by ${S.user().name} after reviewing twin evidence.`;i.status='promoted';i.promo='applied';
+ addEv('decision.made',`${id} approved by ${S.user().name}`,'ok');addEv('promotion.applied',`${id} ${i.action} applied to prod-eu-1`,'ok');
+ addAudit('decision','dec-'+id.slice(4),S.user().name,'decision.human_approved',{verdict:'escalated'},{verdict:'approved'});toast(`${id} approved and promoted`,'ok');refresh()}
+function reject(id,why){const i=inc(id);i.verdict='rejected';i.decidedBy=S.user().name;i.reason=why;i.status='rejected';
+ addEv('decision.made',`${id} rejected by ${S.user().name}`,'crit');addAudit('decision','dec-'+id.slice(4),S.user().name,'decision.human_rejected',{verdict:'escalated'},{verdict:'rejected',reason:why});toast(`${id} rejected`,'crit');refresh()}
+function override(id,why){const i=inc(id);i.verdict='auto_promoted';i.decidedBy=S.user().name+' (override)';i.reason='Admin override: '+why;i.status='promoted';i.promo='applied';
+ addEv('decision.made',`${id} ADMIN OVERRIDE by ${S.user().name}`,'warn');addAudit('decision','dec-'+id.slice(4),S.user().name,'decision.admin_override',{verdict:'escalated'},{verdict:'auto_promoted',reason:why,severity:'elevated'});toast(`${id} promoted by admin override`,'warn');refresh()}
+function rollback(id){const i=inc(id);i.promo='rolled_back';i.status='failed';addEv('promotion.rolled_back',`${id} rolled back by ${S.user().name}`,'crit');addAudit('promotion','prom-'+id.slice(4),S.user().name,'promotion.rolled_back',{status:'applied'},{status:'rolled_back'});toast(`${id} rolled back`,'crit');refresh()}
+function startDry(id){const i=inc(id);i.status='dry_running';i.drT=0;addEv('twin.dry_run',`${id} ${i.action} started in twin`,'info');refresh()}
+function finishDry(i){i.outcome='confirmed_fix';i.tfs=+S.tfs().toFixed(2);addEv('twin.dry_run',`${i.id} confirmed_fix · health recovered`,'ok');
+ if(!i.twinnable||i.tfs<S.tau){i.verdict='escalated';i.decidedBy='system';i.status='awaiting_approval';i.age=0;addEv('escalation.created',`${i.id} TFS ${f2(i.tfs)} < τ ${f2(S.tau)}`,'warn');toast(`${i.id} escalated: needs approval`,'warn')}
+ else{i.verdict='auto_promoted';i.decidedBy='system';i.status='promoted';i.promo='applied';addEv('decision.made',`${i.id} auto-promoted · TFS ${f2(i.tfs)}`,'ok');addEv('promotion.applied',`${i.id} ${i.action} applied`,'ok');toast(`${i.id} verified in twin and auto-promoted`,'ok')}
+ addAudit('decision','dec-'+i.id.slice(4),'system','decision.'+i.verdict,{verdict:null},{verdict:i.verdict,tfsAtDecision:i.tfs,threshold:S.tau});refresh()}
+
+function dialog(title,body,okLabel,onOk,tone='pri'){const ov=$('#ov');ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><h3>${esc(title)}</h3></div><div class="bd">${body}</div><div class="ft"><button class="btn" id="dlgNo">Cancel</button><button class="btn ${tone}" id="dlgOk">${okLabel}</button></div></div>`;ov.hidden=false;
+ const ta=ov.querySelector('textarea');(ta||$('#dlgOk')).focus();
+ $('#dlgNo').onclick=closeOv;$('#dlgOk').onclick=()=>{const v=ta?ta.value.trim():'';if(ta&&v.length<3){ta.style.borderColor='var(--crit)';ta.focus();return}closeOv();onOk(v)}}
+function closeOv(){const ov=$('#ov');ov.hidden=true;ov.innerHTML='';if(dirty)refresh()}
+
+/* command palette */
+let cmdSel=0,cmdItems=[];
+function cmdList(q){q=q.toLowerCase();const items=[...NAV.map(([k,t])=>({g:'Pages',t:`Go to ${t}`,k:'page',run:()=>location.hash=k})),
+ ...INC.map(i=>({g:'Incidents',t:`${i.id} ${i.svc}`,k:STATUS[i.status][0],run:()=>location.hash=i.id})),
+ ...pending().filter(()=>can.approve()).map(i=>({g:'Actions',t:`Approve ${i.id} ${i.svc}`,k:'action',run:()=>approve(i.id)})),
+ {g:'Actions',t:'Force twin resync',k:'action',run:resync},{g:'Actions',t:'Toggle dark / light theme',k:'action',run:toggleTheme},
+ ...['admin','approver','viewer'].map(r=>({g:'Actions',t:`View as ${r}`,k:'role',run:()=>setRole(r)})),{g:'Actions',t:'Sign out',k:'action',run:logout}];
+ return items.filter(x=>!q||x.t.toLowerCase().includes(q)).slice(0,14)}
+function openCmd(){const ov=$('#ov');ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Command palette"><input class="cmdin" id="cmdq" type="text" placeholder="Search pages, incidents, actions" autocomplete="off"><div class="cmdl" id="cmdl"></div></div>`;ov.hidden=false;cmdSel=0;drawCmd('');const q=$('#cmdq');q.focus();
+ q.oninput=()=>{cmdSel=0;drawCmd(q.value)};q.onkeydown=e=>{if(e.key==='ArrowDown'){cmdSel=Math.min(cmdItems.length-1,cmdSel+1);drawCmd(q.value);e.preventDefault()}else if(e.key==='ArrowUp'){cmdSel=Math.max(0,cmdSel-1);drawCmd(q.value);e.preventDefault()}else if(e.key==='Enter'&&cmdItems[cmdSel]){const it=cmdItems[cmdSel];closeOv();it.run()}}}
+function drawCmd(q){cmdItems=cmdList(q);let g='';$('#cmdl').innerHTML=cmdItems.length?cmdItems.map((x,n)=>{const h=x.g!==g?`<div class="cmdg">${x.g}</div>`:'';g=x.g;return h+`<div class="cmdi ${n===cmdSel?'sel':''}" data-ci="${n}">${esc(x.t)}<span class="k">${esc(x.k)}</span></div>`}).join(''):'<div class="empty">No matches</div>';
+ const s=$('#cmdl .sel');if(s)s.scrollIntoView({block:'nearest'})}
+
+function toggleTheme(){const r=document.documentElement,now=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=now==='dark'?'light':'dark';store.set('theme',r.dataset.theme);refresh()}
+function setRole(r){S.role=r;store.set('role',r);toast(`Viewing as ${r}`);refresh()}
+function logout(){S.loggedIn=false;store.set('in',false);location.hash='login';render()}
+function resync(){S.comp={t:.95+Math.random()*.03,c:.98+Math.random()*.02,f:15+Math.random()*15,s:.93+Math.random()*.05};S.hist.push({at:Date.now(),tfs:S.tfs()});S.hist.shift();S.lastResync=clock();
+ addEv('twin.resynced',`config + data resynced · TFS → ${f3(S.tfs())}`,'ok');addAudit('twin','resync-prod-eu-1',S.user().name,'twin.resynced',null,{tfs:+S.tfs().toFixed(3)});toast(`Twin resynced · TFS ${f3(S.tfs())}`,'ok');refresh()}
+
+/* ───────── events ───────── */
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go],a,.cmdi');if(!t)return;const d=t.dataset;
+ if(t.classList.contains('cmdi')){const it=cmdItems[+d.ci];closeOv();it.run();return}
+ if(d.go&&!e.target.closest('a,button')){location.hash=d.go;return}
+ if(d.role)return setRole(d.role);
+ if(d.lrole){S.role=d.lrole;$('#lu').value=d.lrole;document.querySelectorAll('.role').forEach(b=>b.classList.toggle('on',b===t));return}
+ if(d.approve)return dialog(`Approve ${d.approve}?`,`<p>This applies <span class="mono">${inc(d.approve).action}</span> to <b>prod-eu-1</b> now. The twin's evidence and your name are written to the audit trail.</p>`,'Approve and promote',()=>approve(d.approve));
+ if(d.reject)return dialog(`Reject ${d.reject}`,`<label class="lbl" style="display:flex;flex-direction:column;gap:6px">Reason (required)<textarea id="why" placeholder="What did you see in the evidence?"></textarea></label>`,'Reject',v=>reject(d.reject,v),'bad');
+ if(d.override)return dialog(`Admin override for ${d.override}`,`<p class="t-warn">This bypasses the verification gate and is logged with elevated severity.</p><label class="lbl" style="display:flex;flex-direction:column;gap:6px">Justification (required)<textarea placeholder="Why is the gate wrong here?"></textarea></label>`,'Override and promote',v=>override(d.override,v));
+ if(d.rollback)return dialog(`Roll back ${d.rollback}?`,`<p>Reverts the change on prod-eu-1 and creates a linked rollback record.</p>`,'Roll back',()=>rollback(d.rollback),'bad');
+ if(d.dryrun)return startDry(d.dryrun);
+ if(d.fs){S.incFilter.status=d.fs;return render()}
+ if(d.af){S.auditFilter=d.af;return render()}
+ if(d.rmtag){S.nonTwin=S.nonTwin.filter(x=>x!==d.rmtag);return render()}
+ switch(t.id){case 'theme':return toggleTheme();case 'openCmd':return openCmd();case 'logout':return logout();case 'resync':return resync();
+ case 'simAlert':{const n=INC.length+1,svcs=['checkout-svc','cart-service','profile-api','media-transcoder'],id='inc-'+String(n).padStart(3,'0');
+  INC.unshift(mk({id,sev:['P1','P2','P3'][n%3],svc:svcs[n%4],status:'diagnosing',age:0,cause:'',conf:0,steps:[['Reading alert payload','error budget burn rate 14× over 5m','Collecting logs and metrics']]}));
+  addEv('incident.created',`${id} ${INC[0].sev} ${INC[0].svc}`,'mute');addAudit('incident',id,'system','incident.created',null,{status:'diagnosing'});toast(`New ${INC[0].sev} incident on ${INC[0].svc}`,'info');return render()}
+ case 'copyAudit':navigator.clipboard?.writeText(JSON.stringify(S.audit,null,2)).then(()=>toast('Audit log copied as JSON','ok'),()=>toast('Copy was blocked by the browser','crit'));return;
+ case 'savePol':{const w=S.w,s=w.t+w.c+w.f+w.s||1;Object.keys(w).forEach(k=>w[k]=+(w[k]/s).toFixed(2));const v=S.policyLog[0].v+1;S.policyLog.unshift({v,at:'just now',by:S.user().name,what:`τ ${f2(S.tau)} · SLA ${S.sla}m · weights ${f2(w.t)}/${f2(w.c)}/${f2(w.f)}/${f2(w.s)}`,why:'Edited in Policy'});
+  addEv('policy.updated',`v${v} saved by ${S.user().name}`,'mute');addAudit('policy_change','policy-v'+v,S.user().name,'policy.updated',null,{tfsThreshold:S.tau,weights:{...w},escalationSlaMinutes:S.sla,nonTwinnableActionTypes:[...S.nonTwin]});toast(`Policy v${v} saved`,'ok');return render()}}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#ov').hidden?openCmd():closeOv()}else if(e.key==='Escape'&&!$('#ov').hidden)closeOv();
+ else if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.go)location.hash=e.target.dataset.go});
+$('#ov').addEventListener('mousedown',e=>{if(e.target.id==='ov')closeOv()});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='fq'){S.incFilter.q=t.value;const pos=t.selectionStart;render();const n=$('#fq');n.focus();n.setSelectionRange(pos,pos)}
+ if(t.id==='tau'){S.tau=+t.value;$('#tauv').textContent=f2(S.tau);const d=INC.filter(i=>i.outcome),w=d.filter(i=>i.twinnable&&i.outcome==='confirmed_fix'&&i.tfs>=S.tau);$('#tauprev').innerHTML=`At τ ${f2(S.tau)}, <b>${w.length} of ${d.length}</b> past dry-runs would auto-promote; the rest go to a human.`}
+ if(t.dataset.w){S.w[t.dataset.w]=+t.value;$('#w-'+t.dataset.w).textContent=f2(+t.value);const w=S.w;$('#wsum').textContent='sum '+f2(w.t+w.c+w.f+w.s)}
+ if(t.id==='sla')S.sla=Math.max(1,+t.value||1)});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='fsev'){S.incFilter.sev=t.value;render()}if(t.id==='addtag'&&t.value){S.nonTwin.push(t.value);render()}if(t.id==='tau'||t.dataset.w)refresh()});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!busy())refresh()},0));
+document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const u=$('#lu').value.trim().toLowerCase();if(!USERS[u]){toast('Unknown user: try admin, approver or viewer','crit');return}
+ S.role=u;S.loggedIn=true;store.set('role',u);store.set('in',true);location.hash='overview';render();toast(`Signed in as ${USERS[u].name} (${u})`,'ok')}});
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+
+/* ───────── live simulation ───────── */
+let tick=0;
+setInterval(()=>{tick++;
+ const c=S.comp,j=(v,a,lo,hi)=>Math.max(lo,Math.min(hi,v+(Math.random()-.5)*a));
+ if(tick%2===0){c.t=j(c.t,.02,.8,.99);c.c=j(c.c,.01,.88,1);c.f=j(c.f,40,30,420);c.s=j(c.s,.02,.8,.99);S.hist.push({at:Date.now(),tfs:S.tfs()});S.hist.shift();
+  if(tick%6===0)addEv('twin.tfs_updated',`TFS → ${f3(S.tfs())}`,'mute');
+  document.querySelectorAll('.live-tfs').forEach(el=>el.textContent=f3(S.tfs()));document.querySelectorAll('.live-bar').forEach(el=>el.style.width=S.tfs()*100+'%');
+  if(cur==='twin'&&!busy())refresh()}
+ INC.forEach(i=>{i.age+=1/30});
+ const dr=INC.find(i=>i.status==='dry_running');
+ if(dr){dr.drT=(dr.drT||0)+2;const ck=$('#drclock'),pg=$('#drprog');if(ck)ck.textContent=dr.drT+'s';if(pg)pg.style.width=Math.min(100,dr.drT/12*100)+'%';if(dr.drT>=12)finishDry(dr)}
+ const dg=INC.find(i=>i.status==='diagnosing'&&i.age>5.4&&i.id==='inc-004');
+ if(dg){dg.status='proposal_ready';dg.cause='Consumer group stalled: one partition stuck behind a poison message';dg.conf=.83;dg.steps.push(['Inspected consumer offsets','partition 7 offset unchanged for 9 minutes','A poison message blocks the consumer'],['Checked pod health','notification-worker-2 stuck in retry loop','Restarting the stuck pod with skip-on-error releases the partition']);
+  dg.action='restart_pod';dg.payload={deployment:'notification-worker',pod:'notification-worker-2',strategy:'replace'};dg.twinnable=true;dg.delta=[['Queue depth',48000,1200,''],['Consumer lag',540,8,'s'],['CPU',.2,.35,''],['Restarts / 10m',0,1,'']];
+  addEv('diagnosis.step',`inc-004 proposal ready · restart_pod`,'info');setTimeout(()=>{startDry('inc-004')},4000)}
+ if(tick%2===0){document.querySelectorAll('.sla').forEach(()=>{});if((cur==='approvals'||cur==='overview')&&!busy())refresh()}
+ const lg=$('#evlog');if(lg&&lg.dataset.n!=S.events.length){lg.innerHTML=evRows();lg.dataset.n=S.events.length}
+},2000);
+
+/* boot */
+const th=store.get('theme',null);if(th)document.documentElement.dataset.theme=th;
+render();
+}
+</script>
+</body>
+</html>
