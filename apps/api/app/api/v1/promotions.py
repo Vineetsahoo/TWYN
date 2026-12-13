@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_current_user, require_role
 from app.models.audit import AuditEntry, AuditEntityType
@@ -16,6 +18,15 @@ from app.core.events import event_bus
 from app.db.store import store
 
 router = APIRouter(prefix="/promotions", tags=["promotions"])
+
+
+@router.get("", response_model=list[Promotion])
+async def list_promotions(
+    decisionId: Optional[str] = Query(None, description="Only promotions for this decision"),
+    current_user: User = Depends(get_current_user),
+) -> list[Promotion]:
+    """List promotions, newest first, optionally for one decision (including its rollbacks)."""
+    return store.list_promotions(decision_id=decisionId)
 
 
 @router.get("/{promotion_id}", response_model=Promotion)

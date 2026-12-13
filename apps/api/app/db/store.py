@@ -128,6 +128,13 @@ class Store:
     def get_promotion(self, promotion_id: str) -> Optional[Promotion]:
         return self.promotions.get(promotion_id)
 
+    def list_promotions(self, decision_id: Optional[str] = None) -> list[Promotion]:
+        items = [
+            p for p in self.promotions.values() if decision_id is None or p.decision_id == decision_id
+        ]
+        items.sort(key=lambda p: p.applied_at, reverse=True)
+        return items
+
     def add_promotion(self, promotion: Promotion) -> None:
         self.promotions[promotion.id] = promotion
 

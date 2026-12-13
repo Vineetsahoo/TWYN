@@ -33,3 +33,21 @@ def test_decisions_and_approval_flow():
     )
     assert approve_res.status_code == 200
     assert approve_res.json()["verdict"] == "auto_promoted"
+
+
+def test_list_promotions_by_decision_and_rollback():
+    headers = {"Authorization": f"Bearer {get_token('approver')}"}
+
+    all_res = client.get("/api/v1/promotions", headers=headers)
+    assert all_res.status_code == 200
+    applied = [p for p in all_res.json() if p["status"] == "applied"]
+    assert applied
+
+    decision_id = applied[0]["decisionId"]
+    by_decision = client.get(f"/api/v1/promotions?decisionId={decision_id}", headers=headers).json()
+    assert by_decision and all(p["decisionId"] == decision_id for p in by_decision)
+
+    rb = client.post(f"/api/v1/promotions/{by_decision[0]['id']}/rollback", headers=headers)
+    assert rb.status_code == 200
+    after = client.get(f"/api/v1/promotions?decisionId={decision_id}", headers=headers).json()
+    assert any(p.get("rollbackOf") == by_decision[0]["id"] for p in after)
