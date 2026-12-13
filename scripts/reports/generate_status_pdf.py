@@ -434,7 +434,7 @@ def build_pdf(filename: str):
     story.append(Spacer(1, 14))
     story.append(HRFlowable(width="100%", thickness=0.75, color=colors.HexColor("#cbd5e1"), spaceBefore=0, spaceAfter=8))
     story.append(Paragraph(
-        "<b>Twyn Platform Engineering Team</b> &nbsp;|&nbsp; Generated automatically by Antigravity AI Assistant &nbsp;|&nbsp; Location: <code>docs/Twyn_Project_Status_And_Recommendations.pdf</code>",
+        "<b>Twyn Platform Engineering Team</b> &nbsp;|&nbsp; Generated automatically by Antigravity AI Assistant &nbsp;|&nbsp; Location: <code>docs/reports/Twyn_Project_Status_And_Recommendations.pdf</code>",
         meta_style
     ))
 
@@ -444,7 +444,7 @@ def build_pdf(filename: str):
 
 
 if __name__ == "__main__":
-    out_dir = os.path.join(os.path.dirname(__file__), "..", "docs")
+    out_dir = os.path.join(os.path.dirname(__file__), "..", "..", "docs", "reports")
     os.makedirs(out_dir, exist_ok=True)
     out_pdf = os.path.join(out_dir, "Twyn_Project_Status_And_Recommendations.pdf")
     build_pdf(out_pdf)
