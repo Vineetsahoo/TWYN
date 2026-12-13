@@ -220,5 +220,8 @@ export interface HumanInterruptionMetrics {
 
 export interface WebSocketEvent {
   type: string;
-  payload: any;
+  // Payload shape depends on the event type; see describeEvent() in lib/events.ts.
+  payload: Record<string, any>;
 }
+
+export type Tone = "ok" | "warn" | "crit" | "info" | "mute";

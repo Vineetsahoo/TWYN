@@ -1,189 +1,180 @@
 /**
- * Twyn API Client — Strongly-typed REST interface matching PRD §7.
+ * Twyn API client: typed REST calls matching PRD section 7.
  */
-
-import {
-  Incident,
-  FixProposal,
-  DryRunResult,
-  TwinStatus,
-  TwinFidelitySnapshot,
-  DriftReport,
-  Decision,
-  Promotion,
+import type {
+  AttackCatchRateMetrics,
   AuditEntry,
+  BadPromotionRateMetrics,
+  Decision,
+  DriftReport,
+  DryRunResult,
+  FixProposal,
+  HumanInterruptionMetrics,
+  Incident,
+  MttrMetrics,
   Policy,
   PolicyVersion,
   PolicyWeights,
+  Promotion,
+  TwinFidelitySnapshot,
+  TwinStatus,
   User,
-  MttrMetrics,
-  BadPromotionRateMetrics,
-  AttackCatchRateMetrics,
-  HumanInterruptionMetrics,
-} from "@/lib/types";
+} from "./types";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+export const WS_BASE_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000";
+const TOKEN_KEY = "twyn_auth_token";
 
-let authToken: string | null = localStorage.getItem("twyn_auth_token") || null;
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+let authToken: string | null = localStorage.getItem(TOKEN_KEY);
 
 export function setAuthToken(token: string | null) {
   authToken = token;
-  if (token) {
-    localStorage.setItem("twyn_auth_token", token);
-  } else {
-    localStorage.removeItem("twyn_auth_token");
-  }
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
 }
 
-export function getAuthToken(): string | null {
-  return authToken;
-}
+export const getAuthToken = () => authToken;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers || {});
+/** Fired when an authenticated request is rejected; the auth store signs the user out. */
+export const UNAUTHORIZED_EVENT = "twyn:unauthorized";
+
+async function raw(path: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
+  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
 
-  if (options.body && !(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(0, `Cannot reach the Twyn API at ${API_BASE_URL}`);
   }
-
-  if (authToken) {
-    headers.set("Authorization", `Bearer ${authToken}`);
-  }
-
-  const url = `${API_BASE_URL}${path}`;
-  const response = await fetch(url, { ...options, headers });
-
-  if (!response.ok) {
-    let errorDetail = `Request failed: ${response.status} ${response.statusText}`;
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`;
     try {
-      const errJson = await response.json();
-      if (errJson.detail) {
-        errorDetail = typeof errJson.detail === "string" ? errJson.detail : JSON.stringify(errJson.detail);
-      }
+      const j = await res.json();
+      if (j.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
     } catch {
-      // Ignore JSON parse error
+      /* not JSON */
     }
-    throw new Error(errorDetail);
+    if (res.status === 401 && authToken && !path.startsWith("/api/v1/auth/login")) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(res.status, detail);
   }
-
-  return response.json();
+  return res;
 }
+
+const request = async <T>(path: string, options?: RequestInit) => (await raw(path, options)).json() as Promise<T>;
+
+/** Like request(), but resolves to null on 404 (for optional resources). */
+async function optional<T>(path: string): Promise<T | null> {
+  try {
+    return await request<T>(path);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.append(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+
+type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
+const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
 export const api = {
-  // Auth
-  auth: {
-    login: (username: string) =>
-      request<{ accessToken: string; tokenType: string; expiresIn: number }>("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ username, password: "demo-password" }),
-      }),
-    me: () => request<User>("/api/v1/auth/me"),
+  health: async () => {
+    const t0 = performance.now();
+    const res = await request<{ status: string }>("/healthz");
+    return { ...res, latencyMs: Math.round(performance.now() - t0) };
   },
 
-  // Incidents
+  auth: {
+    login: (username: string, password: string) =>
+      request<{ accessToken: string; tokenType: string; expiresIn: number }>("/api/v1/auth/login", {
+        method: "POST",
+        ...json({ username, password }),
+      }),
+    me: () => request<User>("/api/v1/auth/me"),
+    logout: () => request<{ message: string }>("/api/v1/auth/logout", { method: "POST" }),
+  },
+
   incidents: {
-    list: (params?: { status?: string; severity?: string; service?: string; page?: number; pageSize?: number }) => {
-      const q = new URLSearchParams();
-      if (params?.status) q.append("status", params.status);
-      if (params?.severity) q.append("severity", params.severity);
-      if (params?.service) q.append("service", params.service);
-      if (params?.page) q.append("page", String(params.page));
-      if (params?.pageSize) q.append("pageSize", String(params.pageSize));
-      return request<{ items: Incident[]; total: number; page: number; pageSize: number }>(`/api/v1/incidents?${q.toString()}`);
-    },
+    list: (p: { status?: string; severity?: string; service?: string; page?: number; pageSize?: number } = {}) =>
+      request<Page<Incident>>(`/api/v1/incidents${qs(p)}`),
     get: (id: string) => request<Incident>(`/api/v1/incidents/${id}`),
+    create: (body: { service: string; cluster: string; severity: string; triggerSource: string }) =>
+      request<Incident>("/api/v1/incidents", { method: "POST", ...json(body) }),
     cancel: (id: string) => request<Incident>(`/api/v1/incidents/${id}/cancel`, { method: "POST" }),
   },
 
-  // Fix Proposals & Dry-runs
   proposals: {
     listForIncident: (incidentId: string) => request<FixProposal[]>(`/api/v1/incidents/${incidentId}/proposals`),
     get: (id: string) => request<FixProposal>(`/api/v1/proposals/${id}`),
-    triggerDryRun: (proposalId: string) => request<DryRunResult>(`/api/v1/proposals/${proposalId}/dry-run`, { method: "POST" }),
-    getDryRunResult: (proposalId: string) => request<DryRunResult>(`/api/v1/proposals/${proposalId}/dry-run-result`),
+    triggerDryRun: (id: string) => request<DryRunResult>(`/api/v1/proposals/${id}/dry-run`, { method: "POST" }),
+    dryRunResult: (id: string) => optional<DryRunResult>(`/api/v1/proposals/${id}/dry-run-result`),
   },
 
-  // Twin
   twin: {
-    getStatus: (cluster = "prod-eu-1") => request<TwinStatus>(`/api/v1/twin/status?cluster=${cluster}`),
-    getFidelityHistory: (limit = 48) => request<TwinFidelitySnapshot[]>(`/api/v1/twin/fidelity-history?limit=${limit}`),
-    resync: (cluster = "prod-eu-1") => request<{ status: string; newTfs: string; timestamp: string }>(`/api/v1/twin/resync?cluster=${cluster}`, { method: "POST" }),
-    getDriftReport: (cluster = "prod-eu-1") => request<DriftReport>(`/api/v1/twin/drift-report?cluster=${cluster}`),
+    status: () => request<TwinStatus>("/api/v1/twin/status"),
+    history: (limit = 96) => request<TwinFidelitySnapshot[]>(`/api/v1/twin/fidelity-history?limit=${limit}`),
+    resync: () => request<{ status: string; newTfs: string; timestamp: string }>("/api/v1/twin/resync", { method: "POST" }),
+    drift: () => request<DriftReport>("/api/v1/twin/drift-report"),
   },
 
-  // Decisions
   decisions: {
-    list: (params?: { verdict?: string; page?: number; pageSize?: number }) => {
-      const q = new URLSearchParams();
-      if (params?.verdict) q.append("verdict", params.verdict);
-      if (params?.page) q.append("page", String(params.page));
-      if (params?.pageSize) q.append("pageSize", String(params.pageSize));
-      return request<{ items: Decision[]; total: number; page: number; pageSize: number }>(`/api/v1/decisions?${q.toString()}`);
-    },
+    list: (p: { verdict?: string; page?: number; pageSize?: number } = {}) =>
+      request<Page<Decision>>(`/api/v1/decisions${qs(p)}`),
     get: (id: string) => request<Decision>(`/api/v1/decisions/${id}`),
     approve: (id: string) => request<Decision>(`/api/v1/decisions/${id}/approve`, { method: "POST" }),
     reject: (id: string, reason: string) =>
-      request<Decision>(`/api/v1/decisions/${id}/reject`, {
-        method: "POST",
-        body: JSON.stringify({ reason }),
-      }),
+      request<Decision>(`/api/v1/decisions/${id}/reject`, { method: "POST", ...json({ reason }) }),
     override: (id: string, verdict: "auto_promoted" | "rejected", reason: string) =>
-      request<Decision>(`/api/v1/decisions/${id}/override`, {
-        method: "POST",
-        body: JSON.stringify({ verdict, reason }),
-      }),
+      request<Decision>(`/api/v1/decisions/${id}/override`, { method: "POST", ...json({ verdict, reason }) }),
   },
 
-  // Promotions
   promotions: {
-    get: (id: string) => request<Promotion>(`/api/v1/promotions/${id}`),
+    list: (decisionId?: string) => request<Promotion[]>(`/api/v1/promotions${qs({ decisionId })}`),
     rollback: (id: string) => request<Promotion>(`/api/v1/promotions/${id}/rollback`, { method: "POST" }),
   },
 
-  // Audit
   audit: {
-    list: (params?: { entityType?: string; page?: number; pageSize?: number }) => {
-      const q = new URLSearchParams();
-      if (params?.entityType) q.append("entityType", params.entityType);
-      if (params?.page) q.append("page", String(params.page));
-      if (params?.pageSize) q.append("pageSize", String(params.pageSize));
-      return request<{ items: AuditEntry[]; total: number; page: number; pageSize: number }>(`/api/v1/audit-log?${q.toString()}`);
-    },
-    getExportUrl: (format: "json" | "csv", entityType?: string) => {
-      const q = new URLSearchParams();
-      q.append("format", format);
-      if (entityType) q.append("entityType", entityType);
-      return `${API_BASE_URL}/api/v1/audit-log/export?${q.toString()}`;
-    },
+    list: (p: { entityType?: string; page?: number; pageSize?: number } = {}) =>
+      request<Page<AuditEntry>>(`/api/v1/audit-log${qs(p)}`),
+    export: async (format: "json" | "csv", entityType?: string) =>
+      (await raw(`/api/v1/audit-log/export${qs({ format, entityType })}`)).blob(),
   },
 
-  // Policies
   policies: {
     get: () => request<Policy>("/api/v1/policies"),
+    history: () => request<PolicyVersion[]>("/api/v1/policies/history"),
     updateThreshold: (tfsThreshold: number, reason: string) =>
-      request<Policy>("/api/v1/policies/tfs-threshold", {
-        method: "PUT",
-        body: JSON.stringify({ tfsThreshold, reason }),
-      }),
+      request<Policy>("/api/v1/policies/tfs-threshold", { method: "PUT", ...json({ tfsThreshold, reason }) }),
+    updateWeights: (weights: PolicyWeights, reason: string) =>
+      request<Policy>("/api/v1/policies/weights", { method: "PUT", ...json({ weights, reason }) }),
     updateEscalationRules: (escalationSlaMinutes: number, nonTwinnableActionTypes: string[], reason: string) =>
       request<Policy>("/api/v1/policies/escalation-rules", {
         method: "PUT",
-        body: JSON.stringify({ escalationSlaMinutes, nonTwinnableActionTypes, reason }),
+        ...json({ escalationSlaMinutes, nonTwinnableActionTypes, reason }),
       }),
-    updateWeights: (weights: PolicyWeights, reason: string) =>
-      request<Policy>("/api/v1/policies/weights", {
-        method: "PUT",
-        body: JSON.stringify({ weights, reason }),
-      }),
-    getHistory: () => request<PolicyVersion[]>("/api/v1/policies/history"),
   },
 
-  // Metrics
   metrics: {
-    getMttr: () => request<MttrMetrics>("/api/v1/metrics/mttr"),
-    getBadPromotionRate: () => request<BadPromotionRateMetrics>("/api/v1/metrics/bad-promotion-rate"),
-    getAttackCatchRate: () => request<AttackCatchRateMetrics>("/api/v1/metrics/attack-catch-rate"),
-    getHumanInterruptionRate: () => request<HumanInterruptionMetrics>("/api/v1/metrics/human-interruption-rate"),
+    mttr: () => request<MttrMetrics>("/api/v1/metrics/mttr"),
+    badPromotionRate: () => request<BadPromotionRateMetrics>("/api/v1/metrics/bad-promotion-rate"),
+    attackCatchRate: () => request<AttackCatchRateMetrics>("/api/v1/metrics/attack-catch-rate"),
+    humanInterruptionRate: () => request<HumanInterruptionMetrics>("/api/v1/metrics/human-interruption-rate"),
   },
 };

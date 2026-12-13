@@ -1,0 +1,44 @@
+import { cn } from "@/lib/utils";
+
+export function Panel({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <section className={cn("rounded-lg border border-line bg-surface", className)} {...props} />;
+}
+
+export function PanelHeader({
+  title,
+  children,
+  className,
+}: {
+  title: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-h-12 flex-wrap items-center gap-2.5 border-b border-line px-4 py-2.5", className)}>
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function PanelBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("p-4", className)} {...props} />;
+}
+
+export function Kpi({ label, value, detail, valueClass }: { label: string; value: React.ReactNode; detail?: React.ReactNode; valueClass?: string }) {
+  return (
+    <Panel className="p-4">
+      <div className="text-[13px] font-medium text-fg-3">{label}</div>
+      <div className={cn("mt-2 font-mono text-[30px] leading-tight font-medium max-sm:text-2xl", valueClass)}>{value}</div>
+      {detail && <div className="mt-1 font-mono text-[13px] text-fg-3">{detail}</div>}
+    </Panel>
+  );
+}
+
+export function Empty({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("px-4 py-10 text-center text-fg-3", className)}>{children}</div>;
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse-soft rounded bg-raised", className)} />;
+}

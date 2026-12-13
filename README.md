@@ -61,11 +61,12 @@ twyn/
 │   │   └── tests/                    # Pytest: one file per area + gate unit tests
 │   └── web/                          # React + TypeScript + Vite dashboard
 │       └── src/
-│           ├── app/                  # App shell and layout
-│           ├── features/             # One folder per page: incidents, twin, approvals, …
-│           ├── components/           # Shared UI (badges, TFS gauge)
-│           ├── lib/                  # API client, hooks, stores, types
-│           └── styles/               # Global CSS
+│           ├── app/                  # Router (auth guard, lazy pages), shell, command palette
+│           ├── features/             # One folder per page: auth, overview, incidents, twin,
+│           │                         #   cluster (admin), approvals, audit, policy, metrics
+│           ├── components/           # Shared UI; components/ui holds the shadcn-style primitives
+│           ├── lib/                  # API client, queries, stores, live feed, pipeline logic
+│           └── styles/               # Tailwind v4 + design tokens (dark and light)
 ├── docs/                             # See docs/README.md
 │   ├── product/                      # PRD, architecture, API spec
 │   ├── ops/                          # On-call runbook
@@ -79,6 +80,8 @@ twyn/
 ```
 
 Frontend imports use the `@/` alias for `apps/web/src` (e.g. `import { api } from "@/lib/api"`).
+
+The dashboard follows the design in [`docs/design/`](docs/design/): a greyscale "mission control" look where colour only marks status, in dark and light themes. It is built with Tailwind CSS v4, shadcn-style components on Radix primitives, React Router, TanStack Query and a cmdk command palette (Ctrl+K). The cluster explorer uses preview data until the backend exposes a cluster API.
 
 ---
 
