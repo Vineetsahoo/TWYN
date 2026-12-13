@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { useAuthStore } from "../store/authStore";
-import { PolicyWeights } from "../types";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/stores/authStore";
+import { PolicyWeights } from "@/lib/types";
 import { Shield, Save, History, Check, X, Plus } from "lucide-react";
 
 export const PolicySettings: React.FC = () => {

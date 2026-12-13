@@ -1,6 +1,6 @@
 import React from "react";
-import { Sidebar, NavItem } from "./Sidebar";
-import { Header } from "./Header";
+import { Sidebar, NavItem } from "@/app/layout/Sidebar";
+import { Header } from "@/app/layout/Header";
 
 interface Props {
   currentTab: NavItem;

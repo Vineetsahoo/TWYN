@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { useAuthStore } from "../store/authStore";
-import { SeverityBadge } from "../components/SeverityBadge";
-import { StatusBadge } from "../components/StatusBadge";
-import { TFSGauge } from "../components/TFSGauge";
-import { ReasoningTrace } from "../components/ReasoningTrace";
-import { HealthDeltaView } from "../components/HealthDeltaView";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/stores/authStore";
+import { SeverityBadge } from "@/components/SeverityBadge";
+import { StatusBadge } from "@/components/StatusBadge";
+import { TFSGauge } from "@/components/TFSGauge";
+import { ReasoningTrace } from "@/features/incidents/components/ReasoningTrace";
+import { HealthDeltaView } from "@/features/incidents/components/HealthDeltaView";
 import {
   ArrowLeft,
   Play,

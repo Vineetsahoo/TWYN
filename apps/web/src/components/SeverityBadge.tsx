@@ -1,5 +1,5 @@
 import React from "react";
-import { Severity } from "../types";
+import { Severity } from "@/lib/types";
 
 interface Props {
   severity: Severity;

@@ -1,5 +1,5 @@
 import React from "react";
-import { IncidentStatus } from "../types";
+import { IncidentStatus } from "@/lib/types";
 
 interface Props {
   status: IncidentStatus;

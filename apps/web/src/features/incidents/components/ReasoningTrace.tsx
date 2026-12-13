@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ReasoningStep } from "../types";
+import { ReasoningStep } from "@/lib/types";
 import { ChevronDown, ChevronRight, BrainCircuit, Activity, CheckCircle2 } from "lucide-react";
 
 interface Props {

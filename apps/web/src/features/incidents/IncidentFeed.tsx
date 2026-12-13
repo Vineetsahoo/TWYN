@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { api } from "@/lib/api";
 
-import { SeverityBadge } from "../components/SeverityBadge";
-import { StatusBadge } from "../components/StatusBadge";
+import { SeverityBadge } from "@/components/SeverityBadge";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Search, Filter, PlusCircle, RefreshCw, AlertCircle, ArrowRight } from "lucide-react";
 
 interface Props {

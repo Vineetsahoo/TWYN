@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { User } from "../types";
-import { api, setAuthToken, getAuthToken } from "../lib/api";
+import { User } from "@/lib/types";
+import { api, setAuthToken, getAuthToken } from "@/lib/api";
 
 interface AuthState {
   user: User | null;

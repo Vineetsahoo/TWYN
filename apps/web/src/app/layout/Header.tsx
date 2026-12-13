@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { useAuthStore } from "../store/authStore";
-import { useEventStore } from "../store/eventStore";
+import { useAuthStore } from "@/lib/stores/authStore";
+import { useEventStore } from "@/lib/stores/eventStore";
 import { Bell, Server, Shield, ChevronDown, Check, X } from "lucide-react";
-import { UserRole } from "../types";
+import { UserRole } from "@/lib/types";
 
 export const Header: React.FC = () => {
   const { user, login } = useAuthStore();

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEventStore } from "../store/eventStore";
-import { getAuthToken } from "../lib/api";
+import { useEventStore } from "@/lib/stores/eventStore";
+import { getAuthToken } from "@/lib/api";
 
 const WS_BASE_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000";
 

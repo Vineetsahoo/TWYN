@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Layout } from "./components/Layout";
-import { NavItem } from "./components/Sidebar";
-import { IncidentFeed } from "./pages/IncidentFeed";
-import { IncidentDetail } from "./pages/IncidentDetail";
-import { TwinHealth } from "./pages/TwinHealth";
-import { ApprovalQueue } from "./pages/ApprovalQueue";
-import { AuditTrail } from "./pages/AuditTrail";
-import { PolicySettings } from "./pages/PolicySettings";
-import { MetricsDashboard } from "./pages/MetricsDashboard";
-import { useWebSocket } from "./hooks/useWebSocket";
-import { useAuthStore } from "./store/authStore";
-import { api } from "./lib/api";
+import { Layout } from "@/app/layout/Layout";
+import { NavItem } from "@/app/layout/Sidebar";
+import { IncidentFeed } from "@/features/incidents/IncidentFeed";
+import { IncidentDetail } from "@/features/incidents/IncidentDetail";
+import { TwinHealth } from "@/features/twin/TwinHealth";
+import { ApprovalQueue } from "@/features/approvals/ApprovalQueue";
+import { AuditTrail } from "@/features/audit/AuditTrail";
+import { PolicySettings } from "@/features/policy/PolicySettings";
+import { MetricsDashboard } from "@/features/metrics/MetricsDashboard";
+import { useWebSocket } from "@/lib/hooks/useWebSocket";
+import { useAuthStore } from "@/lib/stores/authStore";
+import { api } from "@/lib/api";
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<NavItem>("incidents");

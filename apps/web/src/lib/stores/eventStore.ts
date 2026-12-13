@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { WebSocketEvent } from "../types";
+import { WebSocketEvent } from "@/lib/types";
 
 interface LiveNotification {
   id: string;

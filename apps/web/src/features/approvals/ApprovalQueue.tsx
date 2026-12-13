@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { useAuthStore } from "../store/authStore";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/stores/authStore";
 import {
   CheckSquare,
   Check,
