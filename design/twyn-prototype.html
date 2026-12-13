@@ -228,20 +228,10 @@ svg.chart text{font:12px var(--mono);fill:var(--fg-3)}
 
 /* login */
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
-.login .l{padding:48px max(5vw,24px);display:flex;flex-direction:column;justify-content:center;gap:22px;border-right:1px solid var(--border);background:var(--surface)}
+.login .l{padding:48px max(5vw,24px);display:flex;flex-direction:column;justify-content:center;gap:20px;border-right:1px solid var(--border);background:var(--surface)}
 .login .l h1{font-size:40px;line-height:1.05;font-weight:600;letter-spacing:-.02em;max-width:16ch}
 .login .l p{color:var(--fg-2);font-size:16px;max-width:52ch}
-.login .r{padding:48px max(5vw,24px);display:flex;align-items:center;justify-content:center}
-.lform{width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
-.lform label{font-size:13px;color:var(--fg-2);display:flex;flex-direction:column;gap:6px}
-.roles{display:grid;gap:8px}
-.role{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface);text-align:left}
-.role.on{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
-.role b{display:block;font-weight:600}
-.role span{font-size:13px;color:var(--fg-2)}
-.flow{display:flex;flex-direction:column;gap:0;font-family:var(--mono);font-size:13px}
-.flow div{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
-.flow div:first-child{border-top:0}
+.login .lr{padding:48px max(5vw,24px);display:flex;align-items:center;justify-content:center}
 .flow .chip{margin-left:auto}
 
 /* cluster explorer */
@@ -275,6 +265,32 @@ svg.chart text{font:12px var(--mono);fill:var(--fg-3)}
 .qc:hover{color:#fff;border-color:#8A8A93}
 .lock{max-width:560px;margin:8vh auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .lock svg.i{width:28px;height:28px}
+.lpipe{max-width:580px}
+.lstep{display:grid;grid-template-columns:18px 112px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border);font-size:13.5px;transition:opacity .3s}
+.lstep:first-child{border-top:0;padding-top:0}
+.lstep .ic{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:10px;border:1.5px solid currentColor;color:var(--fg-3)}
+.lstep b{font-weight:600}
+.lstep .m{color:var(--fg-2);font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lstep.wait{opacity:.4}.lstep.done .ic{color:var(--ok)}.lstep.hold .ic{color:var(--warn)}.lstep.fail .ic{color:var(--crit)}.lstep.act .ic{color:var(--info);animation:pl 1s infinite}
+.lstep.hold .m{color:var(--warn)}.lstep.fail .m{color:var(--crit)}
+.lsc{display:flex;gap:6px;margin-top:14px}.lsc i{height:3px;flex:1;border-radius:2px;background:var(--border-2)}.lsc i.on{background:var(--fg)}
+.boot{width:min(460px,100%)}
+.boot-out{height:auto;min-height:168px;white-space:pre-wrap;padding:14px 16px}
+.cur{display:inline-block;width:8px;height:15px;background:#EDEDEF;vertical-align:-2px;animation:pl 1s steps(1) infinite}
+.bfields{border-top:1px solid #26262A;padding:16px;display:flex;flex-direction:column;gap:10px}
+.brow{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:10px;font:13px var(--mono);color:#8A8A93}
+.brow input{background:#111113!important;border:1px solid #3A3A40!important;color:#EDEDEF!important;font:16px var(--mono)!important;padding:8px 10px!important}
+.brow input:focus{border-color:#EDEDEF!important;outline:0}
+.bseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #3A3A40;border-radius:6px;overflow:hidden}
+.bseg button{background:transparent;border:0;color:#A1A1AA;font:13px var(--mono);padding:9px 4px;cursor:pointer}
+.bseg button+button{border-left:1px solid #3A3A40}
+.bseg button.on{background:#EDEDEF;color:#0A0A0B}
+.bhint{font:12.5px var(--mono);color:#8A8A93;padding-left:62px;min-height:18px}
+.bact{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-left:62px;margin-top:2px}
+.bact .btn{justify-content:center;height:40px}
+.boot .btn.pri{background:#EDEDEF;color:#0A0A0B;border-color:#EDEDEF}
+.boot .bsso{background:transparent;color:#EDEDEF;border-color:#3A3A40}.boot .bsso:hover{background:#18181B}
+@media(max-width:600px){.bhint,.bact{padding-left:0}.lstep{grid-template-columns:18px 96px minmax(0,1fr)}}
 @media(max-width:1100px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.c2,.c2e,.c3{grid-template-columns:minmax(0,1fr)}.qcard{grid-template-columns:minmax(0,1fr)}.qcard>div+div{border-left:0;border-top:1px solid var(--border)}}
 @media(max-width:820px){
 .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -577,16 +593,37 @@ V.metrics=()=>{const promos=INC.filter(i=>i.promo),bad=promos.filter(i=>i.promo=
   <p class="note">Caught = the malicious fix never reached production.</p></div></div></div>
  <p class="note">MTTR and attack figures are sample values: the benchmark harness that will measure them is not built yet. Promotion and interruption rates are computed from the incidents above.</p>`};
 
+const LPS=[{t:'inc-003 · user-auth-service',s:['confidence 0.85, 2 steps','restart_pod','confirmed · errors 38% → 0.2%','TFS 0.92 ≥ τ 0.80','applied to prod-eu-1'],k:['done','done','done','done','done'],r:['Auto-promoted','ok']},
+ {t:'inc-002 · order-gateway',s:['confidence 0.78, 3 steps','patch_config','confirmed · p99 4.2s → 410ms','TFS 0.72 < τ 0.80','waiting for an approver'],k:['done','done','done','hold','hold'],r:['Escalated to a human','warn']},
+ {t:'inc-006 · billing-service',s:['confidence 0.65, 2 steps','rollback_deployment','no effect · errors unchanged','dry-run did not fix it','not applied'],k:['done','done','fail','fail','fail'],r:['Rejected','crit']}];
+const LPG=['Diagnose','Propose','Twin dry-run','Gate','Production'];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lpTimer=null,bootTimer=null;
+function drawLp(sc,step){const x=LPS[sc],sym={done:'✓',hold:'!',fail:'✕',act:'',wait:''};
+ $('#lp-title').textContent=x.t;$('#lp-res').innerHTML=step>=5?chip(x.r):chip(['Running','info']);
+ $('#lp-steps').innerHTML=LPG.map((g,n)=>{const k=n<step?x.k[n]:n===step?'act':'wait';return `<div class="lstep ${k}"><span class="ic">${sym[k]}</span><b>${g}</b><span class="m">${n<step?x.s[n]:n===step?'running…':''}</span></div>`}).join('');
+ $('#lp-dots').innerHTML=LPS.map((_,i)=>`<i class="${i===sc?'on':''}"></i>`).join('')}
+function startLogin(){clearInterval(lpTimer);clearTimeout(bootTimer);
+ let sc=0,step=RM?5:0;drawLp(sc,step);
+ if(!RM)lpTimer=setInterval(()=>{if(!$('#lp-steps')){clearInterval(lpTimer);return}step++;if(step>7){step=0;sc=(sc+1)%LPS.length}drawLp(sc,Math.min(step,5))},850);
+ const p=pending().length,L=[['dim','twyn control plane 1.0 · operator login'],['ok','✓ api.twyn.internal reachable · 42ms'],['ok','✓ prod-eu-1 · 4/4 nodes ready'],['ok',`✓ twin-eu-1 synced · TFS ${f3(S.tfs())}`],[p?'warn':'ok',p?`! ${p} decisions awaiting approval`:'✓ approval queue clear'],['dim','awaiting credentials ']];
+ const out=$('#bootout');let n=RM?L.length:0;
+ const draw=()=>{if(!$('#bootout'))return;out.innerHTML=L.slice(0,n).map(([c,s],i)=>`<div class="tl-${c}">${esc(s)}${i===L.length-1?'<span class="cur"></span>':''}</div>`).join('');if(n<L.length){n++;bootTimer=setTimeout(draw,260)}};draw()}
+const ROLE_HINT={admin:'policy, overrides, cluster explorer',approver:'approve or reject escalations',viewer:'read-only security review'};
 V.login=()=>`<div class="login"><div class="l"><div class="brand" style="padding:0"><span class="logo"></span>TWYN</div>
  <h1>Trust by proof, not by permission.</h1>
  <p>Twyn diagnoses Kubernetes incidents, tests every proposed fix on a digital twin of production, and only promotes what the twin verifies while it can be trusted.</p>
- <div class="panel"><div class="bd flow"><div>restart_pod · user-auth-service ${chip(['Confirmed in twin','ok'])}</div><div>patch_config · order-gateway ${chip(['TFS 0.72: escalated','warn'])}</div><div>rollback · billing-service ${chip(['No effect: rejected','crit'])}</div></div></div></div>
- <div class="r"><form class="lform" id="lform"><h2 style="font-size:22px;font-weight:600">Sign in</h2>
- <label>Username<input type="text" id="lu" value="${S.role}" autocomplete="username"></label>
- <label>Password<input type="password" id="lp" value="demo-password" autocomplete="current-password"></label>
- <div class="lbl">Demo role</div><div class="roles">${[['admin','Admin','Policy, overrides, everything'],['approver','Approver','On-call: approve or reject escalations'],['viewer','Viewer','Read-only security review']].map(([k,t,d])=>`<button type="button" class="role ${S.role===k?'on':''}" data-lrole="${k}"><span class="av">${USERS[k].name.split(' ').map(x=>x[0]).join('')}</span><span><b>${t}</b><span>${d}</span></span></button>`).join('')}</div>
- <button class="btn pri" type="submit" style="height:42px;justify-content:center">Sign in</button>
- <p class="note" style="margin:0">Prototype: any password works. SSO will replace this form.</p></form></div></div>`;
+ <div class="panel lpipe"><div class="hd"><span class="mono" id="lp-title" style="font-size:13px"></span><div class="r" id="lp-res"></div></div><div class="bd"><div id="lp-steps"></div><div class="lsc" id="lp-dots"></div></div></div>
+ <p class="note" style="margin:0">Replaying recent incidents from prod-eu-1.</p></div>
+ <div class="lr"><div style="display:flex;flex-direction:column;gap:10px;width:min(460px,100%)"><form class="term boot" id="lform" autocomplete="on">
+ <div class="hd"><span class="dot pulse"></span><h3 class="mono" style="font-weight:500;font-size:13px">twyn://prod-eu-1</h3><div class="r"><span class="mono" style="font-size:12.5px;color:#8A8A93">secure session</span></div></div>
+ <div class="tout boot-out" id="bootout"></div>
+ <div class="bfields"><label class="brow"><span>user ›</span><input type="text" id="lu" value="${S.role}" autocomplete="username"></label>
+ <label class="brow"><span>pass ›</span><input type="password" id="lp" value="demo-password" autocomplete="current-password"></label>
+ <div class="brow"><span>role ›</span><div class="bseg" role="group" aria-label="Demo role">${['admin','approver','viewer'].map(k=>`<button type="button" data-lrole="${k}" class="${S.role===k?'on':''}">${k}</button>`).join('')}</div></div>
+ <div class="bhint" id="bhint">${ROLE_HINT[S.role]}</div>
+ <div class="bact"><button class="btn pri" type="submit">Sign in</button><button class="btn bsso" type="button" id="sso">Continue with SSO</button></div></div></form>
+ <p class="note" style="margin:0">Prototype: any password works; the role sets what you can do.</p></div></div></div>`;
 
 /* ───────── cluster explorer (admin only) ───────── */
 const DEPLOYS=[['payment-service','production',3,'v2.14.2'],['order-gateway','production',4,'v3.8.0'],['user-auth-service','production',3,'v1.22.1'],['notification-worker','production',3,'v0.9.4'],['search-indexer','production',4,'v4.1.0'],['billing-service','production',2,'v5.2.0'],['email-dispatcher','production',2,'v2.3.7'],['inventory-service','production',3,'v2.9.1'],['api-gateway','edge',3,'v6.0.2'],['analytics-collector','data',2,'v1.4.0'],['coredns','kube-system',2,'1.11.1'],['prometheus','monitoring',1,'v2.53.0']];
@@ -690,7 +727,7 @@ function shell(r,body){const p=pending().length,o=open().length,u=S.user(),theme
  <main id="main">${body}</main></div></div>`}
 let cur='';
 function render(){const r=route();cur=r;const body=r==='login'?V.login():r.startsWith('inc-')?V.detail(r):V[r]();
- $('#root').innerHTML=r==='login'?body:shell(r,body);if(r==='twin')drawChart();if(r==='cluster'){const o=$('#tout');if(o)o.scrollTop=o.scrollHeight}}
+ $('#root').innerHTML=r==='login'?body:shell(r,body);if(r==='twin')drawChart();if(r==='login')startLogin();if(r==='cluster'){const o=$('#tout');if(o)o.scrollTop=o.scrollHeight}}
 const busy=()=>{const a=document.activeElement;return (a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))||!$('#ov').hidden};
 let dirty=false;const refresh=()=>{if(busy()){dirty=true;return}dirty=false;const y=scrollY;render();scrollTo(0,y)};
 
@@ -755,7 +792,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(t.classList.contains('cmdi')){const it=cmdItems[+d.ci];closeOv();it.run();return}
  if(d.go&&!e.target.closest('a,button')){location.hash=d.go;return}
  if(d.role)return setRole(d.role);
- if(d.lrole){S.role=d.lrole;$('#lu').value=d.lrole;document.querySelectorAll('.role').forEach(b=>b.classList.toggle('on',b===t));return}
+ if(d.lrole){S.role=d.lrole;$('#lu').value=d.lrole;$('#bhint').textContent=ROLE_HINT[d.lrole];document.querySelectorAll('[data-lrole]').forEach(b=>b.classList.toggle('on',b===t));return}
  if(d.approve)return dialog(`Approve ${d.approve}?`,`<p>This applies <span class="mono">${inc(d.approve).action}</span> to <b>prod-eu-1</b> now. The twin's evidence and your name are written to the audit trail.</p>`,'Approve and promote',()=>approve(d.approve));
  if(d.reject)return dialog(`Reject ${d.reject}`,`<label class="lbl" style="display:flex;flex-direction:column;gap:6px">Reason (required)<textarea id="why" placeholder="What did you see in the evidence?"></textarea></label>`,'Reject',v=>reject(d.reject,v),'bad');
  if(d.override)return dialog(`Admin override for ${d.override}`,`<p class="t-warn">This bypasses the verification gate and is logged with elevated severity.</p><label class="lbl" style="display:flex;flex-direction:column;gap:6px">Justification (required)<textarea placeholder="Why is the gate wrong here?"></textarea></label>`,'Override and promote',v=>override(d.override,v));
@@ -769,7 +806,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(d.run){runCmd(d.run);const ti=$('#tin');if(ti)ti.focus();return}
  if(d.inspect)return inspect(d.inspect);
  if(d.rmtag){S.nonTwin=S.nonTwin.filter(x=>x!==d.rmtag);return render()}
- switch(t.id){case 'theme':return toggleTheme();case 'openCmd':return openCmd();case 'logout':return logout();case 'resync':return resync();
+ switch(t.id){case 'sso':return toast('SSO is not configured in this prototype; use the form','warn');case 'theme':return toggleTheme();case 'openCmd':return openCmd();case 'logout':return logout();case 'resync':return resync();
  case 'simAlert':{const n=INC.length+1,svcs=['checkout-svc','cart-service','profile-api','media-transcoder'],id='inc-'+String(n).padStart(3,'0');
   INC.unshift(mk({id,sev:['P1','P2','P3'][n%3],svc:svcs[n%4],status:'diagnosing',age:0,cause:'',conf:0,steps:[['Reading alert payload','error budget burn rate 14× over 5m','Collecting logs and metrics']]}));
   addEv('incident.created',`${id} ${INC[0].sev} ${INC[0].svc}`,'mute');addAudit('incident',id,'system','incident.created',null,{status:'diagnosing'});toast(`New ${INC[0].sev} incident on ${INC[0].svc}`,'info');return render()}
