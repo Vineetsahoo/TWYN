@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Twyn — Style Direction Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0A0A0B; --surface: #111113; --raised: #18181B;
+    --border: #26262A; --border-strong: #3A3A40;
+    --fg: #EDEDEF; --fg-2: #A1A1AA; --fg-3: #8A8A93;
+    --accent: #F4F4F5; --accent-fg: #0A0A0B; --ring: #E4E4E7;
+    --ok: #3DD68C; --warn: #F5A524; --crit: #FF6369; --info: #5EB1FF;
+    --p1: #FF6369; --p2: #FF8A3D; --p3: #E8C547; --p4: #94A3B8;
+    --tint: 14%;
+  }
+  [data-theme="light"] {
+    --bg: #FAFAFA; --surface: #FFFFFF; --raised: #F4F4F5;
+    --border: #E4E4E7; --border-strong: #D4D4D8;
+    --fg: #0A0A0B; --fg-2: #52525B; --fg-3: #6B6B73;
+    --accent: #0A0A0B; --accent-fg: #FAFAFA; --ring: #0A0A0B;
+    --ok: #0E7A45; --warn: #A15C00; --crit: #C8261E; --info: #1F63C6;
+    --p1: #C8261E; --p2: #B4470F; --p3: #8A6A00; --p4: #55657D;
+    --tint: 10%;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.5 Inter, system-ui, sans-serif; transition: background .15s, color .15s; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .label { font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 64px; }
+
+  /* top bar */
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .top .wrap { display: flex; align-items: center; gap: 20px; height: 52px; padding-bottom: 0; }
+  .brand { font-weight: 600; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+  .brand i { width: 14px; height: 14px; border: 2px solid var(--fg); border-radius: 3px; display: inline-block; position: relative; }
+  .brand i::after { content: ""; position: absolute; inset: 2px; background: var(--fg); border-radius: 1px; }
+  .crumb { color: var(--fg-3); }
+  .grow { flex: 1; }
+  .kbd { border: 1px solid var(--border-strong); border-radius: 4px; padding: 1px 6px; font-size: 11px; color: var(--fg-2); }
+  .search { display: flex; align-items: center; gap: 8px; width: 260px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--fg-3); background: var(--surface); }
+  .live { display: flex; align-items: center; gap: 6px; color: var(--fg-2); font-size: 12px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .dot.pulse { animation: p 2s infinite; }
+  @keyframes p { 50% { opacity: .35; } }
+
+  /* buttons */
+  .btn { height: 30px; padding: 0 12px; border-radius: 6px; font: 500 13px Inter, sans-serif; border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: var(--raised); }
+  .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn.danger { color: var(--crit); }
+
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+  h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  section { margin-top: 36px; }
+  .sub { color: var(--fg-2); margin-top: 4px; }
+
+  /* panels */
+  .grid { display: grid; gap: 12px; }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .g2 { grid-template-columns: 1.4fr 1fr; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .panel .hd { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .panel .bd { padding: 14px; }
+  .stat { padding: 14px; }
+  .stat .v { font-size: 26px; font-weight: 500; margin-top: 6px; }
+  .stat .d { font-size: 12px; margin-top: 2px; color: var(--fg-3); }
+
+  /* chips */
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500;
+          color: var(--c); background: color-mix(in srgb, var(--c) var(--tint), transparent); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+  .sev { display: inline-block; min-width: 26px; text-align: center; font: 600 11px "JetBrains Mono", monospace; padding: 2px 5px; border-radius: 3px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+  .ok { --c: var(--ok); } .warn { --c: var(--warn); } .crit { --c: var(--crit); } .info { --c: var(--info); } .mute { --c: var(--fg-3); }
+  .p1 { --c: var(--p1); } .p2 { --c: var(--p2); } .p3 { --c: var(--p3); } .p4 { --c: var(--p4); }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--raised); }
+  td.id { color: var(--fg-2); }
+
+  /* TFS meter */
+  .tfs-big { font-size: 44px; font-weight: 500; line-height: 1; }
+  .meter { position: relative; height: 8px; background: var(--raised); border: 1px solid var(--border); border-radius: 2px; margin: 14px 0 6px; }
+  .meter > b { position: absolute; inset: 0 auto 0 0; background: var(--fg); border-radius: 1px; }
+  .meter > i { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--warn); }
+  .scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--fg-3); }
+  .comp { display: grid; grid-template-columns: 130px 1fr 48px; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--fg-2); }
+  .bar { height: 4px; background: var(--raised); border-radius: 2px; }
+  .bar b { display: block; height: 100%; background: var(--fg-2); border-radius: 2px; }
+
+  /* pipeline */
+  .pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; }
+  .stage { position: relative; padding: 12px 14px; border: 1px solid var(--border); margin-left: -1px; background: var(--surface); }
+  .stage:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .stage:last-child { border-radius: 0 8px 8px 0; }
+  .stage .n { font-size: 11px; color: var(--fg-3); }
+  .stage .t { font-weight: 500; margin: 2px 0 8px; }
+  .stage.done { border-top: 2px solid var(--ok); }
+  .stage.active { border-top: 2px solid var(--info); background: var(--raised); }
+  .stage.wait { border-top: 2px solid var(--border-strong); }
+  .stage .m { font-size: 12px; color: var(--fg-2); }
+
+  /* log + palette */
+  .log { font-size: 12.5px; line-height: 1.8; }
+  .log .ts { color: var(--fg-3); margin-right: 10px; }
+  .palette { border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 16px 48px rgba(0,0,0,.35); overflow: hidden; }
+  .palette .in { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--fg); }
+  .palette .it { display: flex; justify-content: space-between; padding: 8px 14px; color: var(--fg-2); }
+  .palette .it.sel { background: var(--raised); color: var(--fg); box-shadow: inset 2px 0 0 var(--fg); }
+
+  /* swatches */
+  .sw { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .sw div { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .sw span { display: block; height: 40px; }
+  .sw p { padding: 6px 8px; font-size: 11px; color: var(--fg-2); }
+  .note { color: var(--fg-2); max-width: 760px; }
+  .note li { margin: 4px 0 4px 18px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="wrap">
+    <div class="brand"><i></i>TWYN</div>
+    <span class="crumb mono">prod-eu-1 / overview</span>
+    <div class="grow"></div>
+    <div class="search">Search or jump to… <span class="grow"></span><span class="kbd mono">Ctrl K</span></div>
+    <div class="live"><span class="dot pulse"></span>Live</div>
+    <span class="chip mute">approver</span>
+    <button class="btn" id="toggle">◐ Light</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <section>
+    <h1>Mission control</h1>
+    <p class="sub">Style direction preview: <b>mono / ice-white</b> accent, colour used <b>only for status</b>, mono type for data. Toggle the theme at top right.</p>
+  </section>
+
+  <section class="grid g4">
+    <div class="panel stat"><div class="label">Twin fidelity</div><div class="v mono">0.873</div><div class="d mono">τ 0.80 · <span style="color:var(--ok)">+0.012</span> 1h</div></div>
+    <div class="panel stat"><div class="label">Open incidents</div><div class="v mono">4</div><div class="d mono">1 × P1 · 2 × P2 · 1 × P3</div></div>
+    <div class="panel stat"><div class="label">Awaiting approval</div><div class="v mono" style="color:var(--warn)">2</div><div class="d mono">oldest 11m · SLA 15m</div></div>
+    <div class="panel stat"><div class="label">Auto-promoted 24h</div><div class="v mono">9</div><div class="d mono">0 rolled back</div></div>
+  </section>
+
+  <section>
+    <h2>Live pipeline · <span class="mono" style="color:var(--fg-2)">inc-003 user-auth-service</span></h2>
+    <div class="pipe">
+      <div class="stage done"><div class="n mono">01</div><div class="t">Diagnose</div><div class="m">conf 0.89 · 4 steps</div></div>
+      <div class="stage done"><div class="n mono">02</div><div class="t">Propose</div><div class="m mono">rollback_deployment</div></div>
+      <div class="stage active"><div class="n mono">03</div><div class="t">Twin dry-run</div><div class="m"><span class="dot pulse" style="display:inline-block;background:var(--info)"></span> running · 00:42</div></div>
+      <div class="stage wait"><div class="n mono">04</div><div class="t">Gate</div><div class="m">TFS ≥ τ ∧ confirmed</div></div>
+      <div class="stage wait"><div class="n mono">05</div><div class="t">Promote / escalate</div><div class="m">—</div></div>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="panel">
+      <div class="hd"><span class="label">Incidents</span><button class="btn">View all</button></div>
+      <table>
+        <thead><tr><th class="label">ID</th><th class="label">Sev</th><th class="label">Service</th><th class="label">Status</th><th class="label">Age</th></tr></thead>
+        <tbody>
+          <tr><td class="id mono">inc-002</td><td><span class="sev p1">P1</span></td><td>order-gateway</td><td><span class="chip warn">Awaiting approval</span></td><td class="mono">11m</td></tr>
+          <tr><td class="id mono">inc-003</td><td><span class="sev p2">P2</span></td><td>user-auth-service</td><td><span class="chip info">Dry-running</span></td><td class="mono">3m</td></tr>
+          <tr><td class="id mono">inc-005</td><td><span class="sev p3">P3</span></td><td>search-indexer</td><td><span class="chip ok">Promoted</span></td><td class="mono">48m</td></tr>
+          <tr><td class="id mono">inc-006</td><td><span class="sev p2">P2</span></td><td>billing-service</td><td><span class="chip crit">Rejected</span></td><td class="mono">2h</td></tr>
+          <tr><td class="id mono">inc-010</td><td><span class="sev p4">P4</span></td><td>inventory-service</td><td><span class="chip mute">Resolved</span></td><td class="mono">6h</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="hd"><span class="label">Twin fidelity score</span><span class="chip ok">Above τ</span></div>
+      <div class="bd">
+        <div class="tfs-big mono">0.873</div>
+        <div class="meter"><b style="width:87.3%"></b><i style="left:80%"></i></div>
+        <div class="scale mono"><span>0.00</span><span style="margin-left:auto;margin-right:18%;color:var(--warn)">τ 0.80</span><span>1.00</span></div>
+        <div class="comp"><span>Traffic similarity</span><div class="bar"><b style="width:91%"></b></div><span class="mono">0.91</span></div>
+        <div class="comp"><span>Config parity</span><div class="bar"><b style="width:95%"></b></div><span class="mono">0.95</span></div>
+        <div class="comp"><span>Data freshness</span><div class="bar"><b style="width:94%"></b></div><span class="mono">212s</span></div>
+        <div class="comp"><span>Twin stability</span><div class="bar"><b style="width:88%"></b></div><span class="mono">0.88</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="panel">
+      <div class="hd"><span class="label">Event stream</span><span class="live"><span class="dot pulse"></span>ws/live</span></div>
+      <div class="bd log mono">
+        <div><span class="ts">14:02:11</span><span style="color:var(--info)">twin.dry_run</span> inc-003 started rollback_deployment</div>
+        <div><span class="ts">14:01:56</span><span style="color:var(--fg-2)">twin.tfs_updated</span> 0.861 → 0.873</div>
+        <div><span class="ts">14:01:40</span><span style="color:var(--warn)">escalation.created</span> inc-002 TFS 0.74 &lt; τ 0.80</div>
+        <div><span class="ts">14:00:12</span><span style="color:var(--ok)">promotion.applied</span> inc-005 scale → 4 replicas</div>
+        <div><span class="ts">13:58:47</span><span style="color:var(--crit)">dry_run.made_worse</span> inc-006 error_rate +0.12</div>
+      </div>
+    </div>
+    <div>
+      <div class="palette">
+        <div class="in">› rollback<span class="mono" style="color:var(--fg-3)">▍</span></div>
+        <div class="it sel"><span>Roll back promotion prom-8f21</span><span class="kbd mono">↵</span></div>
+        <div class="it"><span>Open inc-005 search-indexer</span><span class="mono" style="font-size:12px">incident</span></div>
+        <div class="it"><span>Go to Approval queue</span><span class="mono" style="font-size:12px">page</span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+        <button class="btn primary">Approve &amp; promote</button>
+        <button class="btn">Re-run dry-run</button>
+        <button class="btn danger">Reject</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Palette tokens <span class="mono" style="color:var(--fg-3);font-weight:400" id="themename">dark</span></h2>
+    <div class="sw" id="sw"></div>
+  </section>
+
+  <section class="note">
+    <h2>Rules</h2>
+    <ul>
+      <li>UI chrome is greyscale. The accent is pure ice-white in dark mode and near-black in light mode, used for primary buttons, focus and selection.</li>
+      <li>Colour always means state: <span style="color:var(--ok)">green</span> verified / promoted, <span style="color:var(--warn)">amber</span> needs a human, <span style="color:var(--crit)">red</span> failed / made worse, <span style="color:var(--info)">blue</span> in progress. Severity P1–P4 has its own scale.</li>
+      <li>Inter for interface text. JetBrains Mono with tabular numbers for IDs, scores, timestamps, logs and payloads.</li>
+      <li>Flat surfaces, 1px borders, radius 6–8px, no glow or blur. Shadows only on floating layers such as the command palette and dialogs.</li>
+      <li>All text and status colours pass WCAG AA (≥ 4.5:1) on every surface in both themes.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+  const tokens = ["bg","surface","raised","border","border-strong","fg","fg-2","fg-3","accent","ok","warn","crit","info","p1","p2","p3","p4"];
+  function paint() {
+    const cs = getComputedStyle(document.documentElement);
+    document.getElementById("sw").innerHTML = tokens.map(t => {
+      const v = cs.getPropertyValue("--" + t).trim();
+      return `<div><span style="background:${v}"></span><p class="mono">--${t}<br>${v}</p></div>`;
+    }).join("");
+    const th = document.documentElement.dataset.theme;
+    document.getElementById("themename").textContent = th;
+    document.getElementById("toggle").textContent = th === "dark" ? "◐ Light" : "◑ Dark";
+  }
+  document.getElementById("toggle").onclick = () => {
+    const el = document.documentElement;
+    el.dataset.theme = el.dataset.theme === "dark" ? "light" : "dark";
+    paint();
+  };
+  paint();
+</script>
+</body>
+</html>
