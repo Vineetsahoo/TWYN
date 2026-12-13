@@ -8,12 +8,12 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.middleware.auth import get_current_user, require_role
+from app.api.deps import get_current_user, require_role
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User, UserRole
 from app.models.policy import Policy, PolicyVersion, PolicyWeights
-from app.services.event_bus import event_bus
-from app.store import store
+from app.core.events import event_bus
+from app.db.store import store
 
 router = APIRouter(prefix="/policies", tags=["policies"])
 

@@ -12,21 +12,12 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
-from app.routers import (
-    audit,
-    auth,
-    decisions,
-    incidents,
-    policies,
-    promotions,
-    proposals,
-    twin,
-    ws,
-)
-from app.routers.metrics import router as metrics_router
-from app.routers.ws import manager as ws_manager
-from app.seed import seed_all
+from app.core.config import settings
+from app.api import ws
+from app.api.v1.metrics import router as metrics_router
+from app.api.v1.router import api_router
+from app.api.ws import manager as ws_manager
+from app.db.seed import seed_all
 from app.services.simulator import simulator
 
 logging.basicConfig(
@@ -91,16 +82,7 @@ async def root() -> dict[str, str]:
 
 
 # Mount all PRD §7 API routers under /api/v1 prefix
-api_v1_prefix = "/api/v1"
-app.include_router(auth.router, prefix=api_v1_prefix)
-app.include_router(incidents.router, prefix=api_v1_prefix)
-app.include_router(proposals.router, prefix=api_v1_prefix)
-app.include_router(twin.router, prefix=api_v1_prefix)
-app.include_router(decisions.router, prefix=api_v1_prefix)
-app.include_router(promotions.router, prefix=api_v1_prefix)
-app.include_router(audit.router, prefix=api_v1_prefix)
-app.include_router(policies.router, prefix=api_v1_prefix)
-app.include_router(metrics_router, prefix=api_v1_prefix)
+app.include_router(api_router, prefix="/api/v1")
 
 # Mount unauthenticated probes at root as well for standard K8s setups
 app.include_router(metrics_router)

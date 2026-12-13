@@ -26,7 +26,7 @@ from app.models.policy import Policy, PolicyVersion, PolicyWeights
 from app.models.promotion import Promotion, PromotionStatus
 from app.models.proposal import ActionType, FixProposal
 from app.models.twin import TwinFidelitySnapshot
-from app.store import store
+from app.db.store import store
 
 logger = logging.getLogger(__name__)
 

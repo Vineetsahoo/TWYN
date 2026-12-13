@@ -8,13 +8,13 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query
 
-from app.middleware.auth import get_current_user
+from app.api.deps import get_current_user
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User
 from app.models.twin import DriftReport, DriftSource, TwinFidelitySnapshot, TwinStatus
-from app.services.event_bus import event_bus
+from app.core.events import event_bus
 from app.services.trust_scorer import compute_tfs
-from app.store import store
+from app.db.store import store
 
 router = APIRouter(prefix="/twin", tags=["twin"])
 

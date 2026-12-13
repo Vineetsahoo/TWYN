@@ -9,8 +9,8 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.middleware.auth import get_ws_user
-from app.services.event_bus import event_bus
+from app.api.deps import get_ws_user
+from app.core.events import event_bus
 
 logger = logging.getLogger(__name__)
 

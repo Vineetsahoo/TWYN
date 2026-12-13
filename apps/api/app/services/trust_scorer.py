@@ -7,8 +7,7 @@ data_freshness is normalized: fresher → higher score.
 
 from __future__ import annotations
 
-from app.models.policy import Policy, PolicyWeights
-from app.models.twin import TwinFidelitySnapshot
+from app.models.policy import PolicyWeights
 
 
 # Maximum acceptable freshness in seconds (beyond this → score = 0)

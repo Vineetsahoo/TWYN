@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from app.middleware.auth import get_current_user, require_role
+from app.api.deps import get_current_user, require_role
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User, UserRole
 from app.models.incident import Incident, IncidentStatus, Severity, TriggerSource
-from app.services.event_bus import event_bus
-from app.store import store
+from app.core.events import event_bus
+from app.db.store import store
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 

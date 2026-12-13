@@ -7,17 +7,17 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.middleware.auth import get_current_user
+from app.api.deps import get_current_user
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User
-from app.models.decision import Decision, Verdict
+from app.models.decision import Verdict
 from app.models.dry_run import DryRunOutcome, DryRunResult
 from app.models.incident import IncidentStatus
 from app.models.promotion import Promotion, PromotionStatus
 from app.models.proposal import FixProposal
 from app.services.decision_gate import make_decision
-from app.services.event_bus import event_bus
-from app.store import store
+from app.core.events import event_bus
+from app.db.store import store
 
 router = APIRouter(tags=["proposals"])
 

@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from app.middleware.auth import get_current_user
+from app.api.deps import get_current_user
 from app.models.auth import User
 from app.models.decision import Verdict
-from app.models.incident import IncidentStatus
 from app.models.promotion import PromotionStatus
-from app.store import store
+from app.db.store import store
 
 router = APIRouter(tags=["metrics"])
 

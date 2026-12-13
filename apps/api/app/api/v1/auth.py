@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.middleware.auth import create_access_token, get_current_user
+from app.api.deps import get_current_user
+from app.core.security import create_access_token
 from app.models.auth import LoginRequest, TokenResponse, User
-from app.store import store
+from app.db.store import store
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

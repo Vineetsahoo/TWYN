@@ -10,10 +10,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 
-from app.middleware.auth import get_current_user
-from app.models.audit import AuditEntry, AuditEntityType
+from app.api.deps import get_current_user
+from app.models.audit import AuditEntry
 from app.models.auth import User
-from app.store import store
+from app.db.store import store
 
 router = APIRouter(prefix="/audit-log", tags=["audit"])
 

@@ -8,7 +8,7 @@ just re-implement the same methods backed by a session/connection pool.
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Optional
 
 from app.models.audit import AuditEntry
 from app.models.auth import User
