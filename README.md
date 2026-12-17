@@ -70,6 +70,7 @@ twyn/
 ├── docs/                             # See docs/README.md
 │   ├── product/                      # PRD, architecture, API spec
 │   ├── ops/                          # On-call runbook
+│   ├── team/                         # Work split for the three-person team
 │   ├── design/                       # Style preview + clickable prototype
 │   └── reports/                      # Project status report (PDF)
 ├── infra/                            # IaC (Terraform, K8s manifests, chaos) — planned
