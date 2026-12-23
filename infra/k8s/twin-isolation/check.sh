@@ -14,9 +14,18 @@ IMAGE=${CHECK_IMAGE:-busybox:1.36}
 # NodePorts stand in for "a production database" locally.
 PROD_NODE_IP=$(kubectl --context "$PROD" get nodes -o jsonpath='{.items[0].status.addresses[0].address}')
 
+# One long-lived probe pod. Policy engines learn about a pod a moment after it starts, so a
+# fresh pod per check could slip a first connection through before its rules exist.
+POD=iso-probe
+kubectl --context "$TWIN" -n "$NS" delete pod "$POD" --ignore-not-found --wait >/dev/null
+kubectl --context "$TWIN" -n "$NS" run "$POD" --restart=Never --image="$IMAGE" \
+  --image-pull-policy=IfNotPresent --labels=twyn.dev/probe=true -- sleep 3600 >/dev/null
+kubectl --context "$TWIN" -n "$NS" wait --for=condition=Ready "pod/$POD" --timeout=120s >/dev/null
+trap 'kubectl --context "$TWIN" -n "$NS" delete pod "$POD" --wait=false >/dev/null 2>&1 || true' EXIT
+sleep "${SETTLE_SECONDS:-10}"
+
 probe() {  # probe <name> <host> <port>  -> prints "open" or "blocked" (plain TCP connect)
-  kubectl --context "$TWIN" -n "$NS" run "iso-$1-$RANDOM" --rm -i --restart=Never --quiet \
-    --image="$IMAGE" --image-pull-policy=IfNotPresent --labels=twyn.dev/probe=true -- \
+  kubectl --context "$TWIN" -n "$NS" exec "$POD" -- \
     sh -c "nc -z -w 4 '$2' '$3' && echo open || echo blocked" 2>/dev/null | tail -n1
 }
 
