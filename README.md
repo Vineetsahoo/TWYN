@@ -83,7 +83,7 @@ twyn/
 
 Frontend imports use the `@/` alias for `apps/web/src` (e.g. `import { api } from "@/lib/api"`).
 
-The dashboard follows the design in [`docs/design/`](docs/design/): a greyscale "mission control" look where colour only marks status, in dark and light themes. It is built with Tailwind CSS v4, shadcn-style components on Radix primitives, React Router, TanStack Query and a cmdk command palette (Ctrl+K). The cluster explorer uses preview data until the backend exposes a cluster API.
+The dashboard uses ink on cool grey, where colour only carries meaning: green, amber, red and blue for status, and violet for anything that happens on the digital twin. It ships dark and light themes, self-hosted Instrument Sans and JetBrains Mono (for identifiers only), and a **Twin view** (`/twin`) that shows production and its twin side by side, workload by workload. It is built with Tailwind CSS v4, shadcn-style components on Radix primitives, React Router, TanStack Query and a cmdk command palette (Ctrl+K). The cluster explorer uses preview data until the backend exposes a cluster API.
 
 ---
 

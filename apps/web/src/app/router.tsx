@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router-dom";
+import { createBrowserRouter, createHashRouter, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { AppShell } from "@/app/AppShell";
 import { Skeleton } from "@/components/ui/panel";
@@ -8,8 +8,8 @@ import { useAuth } from "@/lib/stores/auth";
 
 function PageLoading() {
   return (
-    <div className="grid h-full place-items-center">
-      <Skeleton className="h-4 w-40" />
+    <div className="grid h-full place-items-center" role="status" aria-label="Loading">
+      <Skeleton className="h-1 w-40" />
     </div>
   );
 }
@@ -26,7 +26,10 @@ function RequireAuth() {
   return <Outlet />;
 }
 
-export const router = createBrowserRouter([
+// The demo build is served from a single static page, so it routes on the hash.
+const createRouter = import.meta.env.VITE_DEMO === "1" ? createHashRouter : createBrowserRouter;
+
+export const router = createRouter([
   { path: "/login", element: <LoginPage /> },
   {
     element: <RequireAuth />,
@@ -38,7 +41,8 @@ export const router = createBrowserRouter([
           { index: true, lazy: () => import("@/features/overview/OverviewPage").then((m) => ({ Component: m.OverviewPage })) },
           { path: "incidents", lazy: () => import("@/features/incidents/IncidentsPage").then((m) => ({ Component: m.IncidentsPage })) },
           { path: "incidents/:id", lazy: () => import("@/features/incidents/IncidentDetailPage").then((m) => ({ Component: m.IncidentDetailPage })) },
-          { path: "twin", lazy: () => import("@/features/twin/TwinPage").then((m) => ({ Component: m.TwinPage })) },
+          { path: "twin", lazy: () => import("@/features/twin/TwinViewPage").then((m) => ({ Component: m.TwinViewPage })) },
+          { path: "twin/fidelity", lazy: () => import("@/features/twin/TwinPage").then((m) => ({ Component: m.TwinPage })) },
           { path: "cluster", lazy: () => import("@/features/cluster/ClusterPage").then((m) => ({ Component: m.ClusterPage })) },
           { path: "approvals", lazy: () => import("@/features/approvals/ApprovalsPage").then((m) => ({ Component: m.ApprovalsPage })) },
           { path: "audit", lazy: () => import("@/features/audit/AuditPage").then((m) => ({ Component: m.AuditPage })) },

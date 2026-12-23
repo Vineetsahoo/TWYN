@@ -24,7 +24,7 @@ export function Chip({ tone = "mute", children, className }: { tone?: Tone; chil
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded border px-2 text-[12.5px] font-medium",
+        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12.5px] font-medium",
         toneText[tone],
         toneBox[tone],
         className,
@@ -64,5 +64,5 @@ export function Tag({ children, className }: { children: React.ReactNode; classN
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded border border-line-2 px-1.5 text-xs text-fg-2">{children}</kbd>;
+  return <kbd className="rounded border border-line-2 bg-surface px-1.5 text-[11.5px] text-fg-3">{children}</kbd>;
 }

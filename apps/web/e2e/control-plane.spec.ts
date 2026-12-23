@@ -92,3 +92,44 @@ test("the cluster explorer reads the cluster API", async ({ page }) => {
   await page.getByRole("button", { name: /Twin/ }).click();
   await expect(page.getByText("twin-node-a").first()).toBeVisible();
 });
+
+test("the twin view shows production and the twin side by side", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin");
+  await expect(page.getByRole("heading", { name: "Twin view" })).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Twin fidelity score" })).toBeVisible();
+  const row = page.getByRole("button", { name: /payment-service/ }).first();
+  await row.click();
+  await expect(page.getByText("Parity checks")).toBeVisible();
+  await page.getByRole("tab", { name: /Differences/ }).click();
+  await expect(page.getByRole("heading", { name: "How the twin is kept safe" })).toBeVisible();
+});
+
+test("the twin can be seen as a service mesh and as a cluster map", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin");
+  await page.getByRole("tab", { name: "Service mesh" }).click();
+  await page.getByRole("button", { name: /^order-gateway/ }).click();
+  await expect(page.getByText("Called by")).toBeVisible();
+  await page.getByRole("tab", { name: "Cluster map" }).click();
+  await expect(page.getByText(/isolated network, no route to production/)).toBeVisible();
+  await page.getByRole("button", { name: /Production/ }).click();
+  await expect(page.getByText(/production network/)).toBeVisible();
+});
+
+test("the cluster opens as a 3D model and goes full screen", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin?view=3d&side=twin");
+  await expect(page.getByRole("img", { name: /3D model of twin-eu-1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect(page.getByRole("button", { name: "Exit full screen" })).toBeVisible();
+  await page.getByRole("button", { name: "Exit full screen" }).click();
+  await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
+});
+
+test("the 3D model lists the defects on the request path", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin?view=3d&side=prod");
+  const list = page.getByLabel("Defects", { exact: true }).and(page.locator("div"));
+  await expect(list.getByText(/on the request path|No defects/)).toBeVisible();
+});

@@ -299,10 +299,10 @@ export function ClusterPage() {
         <div className="mb-3.5 rounded-md border border-crit/40 bg-crit/8 px-4 py-2.5 text-[13px]">{snap.name} is not reachable right now; showing what it last reported.</div>
       )}
       {dryRun && (
-        <div className="mb-3.5 flex flex-wrap items-center gap-3 rounded-lg border border-info/35 bg-info/8 px-4 py-3">
+        <div className="mb-3.5 flex flex-wrap items-center gap-3 rounded-xl border border-twin/35 bg-twin-soft px-4 py-3">
           <Dot tone="info" pulse />
           <span>
-            <b>Twin dry-run running</b> · <span className="font-mono">{dryRun.id}</span> on {dryRun.service}
+            <b>A fix is being tested in the twin.</b> {dryRun.service}, incident <span className="font-mono">{dryRun.id}</span>
           </span>
           <span className="flex-1" />
           {env === "prod" && (

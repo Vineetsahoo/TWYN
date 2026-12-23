@@ -35,18 +35,19 @@ function LivePipeline({ incident }: { incident: Incident }) {
       <PanelHeader
         title={
           <>
-            Live pipeline <span className="ml-2 font-mono font-normal text-fg-2">{incident.id} · {incident.service}</span>
+            Fix in progress <span className="ml-2 font-normal text-fg-2">{incident.service}</span>
+            <span className="ml-2 font-mono text-[12.5px] font-normal text-fg-3">{incident.id}</span>
           </>
         }
       >
         <StatusChip status={incident.status} />
         {can.admin(user) && (
           <Button size="sm" asChild>
-            <Link to={`/cluster?deploy=${incident.service}`}>Inspect in cluster</Link>
+            <Link to={`/cluster?deploy=${incident.service}`}>Inspect pods</Link>
           </Button>
         )}
         <Button size="sm" asChild>
-          <Link to={`/incidents/${incident.id}`}>Open</Link>
+          <Link to={`/incidents/${incident.id}`}>Open incident</Link>
         </Button>
       </PanelHeader>
       <PanelBody>{bundle ? <Pipeline stages={deriveStages(bundle, twin?.threshold ?? 0.8)} /> : <Skeleton className="h-20 w-full" />}</PanelBody>
@@ -67,8 +68,8 @@ export function OverviewPage() {
   const sevs = (["P1", "P2", "P3", "P4"] as const)
     .map((s) => [s, open.filter((i) => i.severity === s).length] as const)
     .filter(([, n]) => n)
-    .map(([s, n]) => `${n}×${s}`)
-    .join(" · ");
+    .map(([s, n]) => `${n} ${s}`)
+    .join(", ");
   const hourAgo = history?.find((h) => Date.now() - new Date(h.timestamp).getTime() <= 3600_000);
   const delta = twin && hourAgo ? twin.tfs - hourAgo.tfs : null;
   const autoCount = auto?.items.filter((d) => typeof d.decidedBy === "string").length;
@@ -77,45 +78,53 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Mission control" description="Every fix is tested on the twin first. Only verified fixes on a trustworthy twin reach production." />
+      <PageHeader
+        title="Overview"
+        description="What needs attention right now. Every fix is tested on the twin first, and only verified fixes on a trusted twin reach production on their own."
+        actions={
+          <Button asChild variant="twin">
+            <Link to="/twin">Open twin view</Link>
+          </Button>
+        }
+      />
       {incidents.error && <QueryError error={incidents.error} />}
       <div className="grid grid-cols-4 gap-3.5 max-[1100px]:grid-cols-2">
         <Kpi
           label="Twin fidelity"
           value={f3(twin?.tfs)}
+          valueClass="text-twin"
           detail={
             <>
-              τ {twin?.threshold.toFixed(2) ?? "—"}
-              {delta != null && (
+              Threshold {twin?.threshold.toFixed(2) ?? "—"}
+              {delta != null && Math.abs(delta) >= 0.001 && (
                 <>
-                  {" · "}
+                  {", "}
                   <span className={delta >= 0 ? "text-ok" : "text-crit"}>
-                    {delta >= 0 ? "+" : ""}
-                    {f3(delta)}
+                    {delta >= 0 ? "up" : "down"} {f3(Math.abs(delta))}
                   </span>{" "}
-                  1h
+                  this hour
                 </>
               )}
             </>
           }
         />
-        <Kpi label="Open incidents" value={incidents.data ? open.length : "—"} detail={sevs || "none"} />
+        <Kpi label="Open incidents" value={incidents.data ? open.length : "—"} detail={sevs || "Nothing open"} />
         <Kpi
-          label="Awaiting approval"
+          label="Waiting for approval"
           value={esc.items.length}
           valueClass={esc.items.length ? "text-warn" : undefined}
-          detail={esc.items.length ? `oldest ${ago(esc.items[0].decision.decidedAt)} · SLA ${esc.slaMinutes}m` : "queue clear"}
+          detail={esc.items.length ? `Oldest waiting ${ago(esc.items[0].decision.decidedAt)}, target ${esc.slaMinutes}m` : "Nothing waiting"}
         />
-        <Kpi label="Auto-promoted" value={autoCount ?? "—"} detail={`${rolledBack} rolled back`} />
+        <Kpi label="Promoted automatically" value={autoCount ?? "—"} detail={rolledBack ? `${rolledBack} later rolled back` : "None rolled back"} />
       </div>
 
       {live ? <LivePipeline incident={live} /> : incidents.isLoading && <Skeleton className="mt-3.5 h-32 w-full" />}
 
       <div className="mt-3.5 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-3.5 max-[1100px]:grid-cols-1">
         <Panel>
-          <PanelHeader title="Incidents">
-            <Button size="sm" asChild>
-              <Link to="/incidents">View all</Link>
+          <PanelHeader title="Latest incidents">
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/incidents">All incidents</Link>
             </Button>
           </PanelHeader>
           {incidents.isLoading ? (
@@ -130,16 +139,16 @@ export function OverviewPage() {
       <div className="mt-3.5 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-3.5 max-[1100px]:grid-cols-1">
         <EventStream />
         <Panel>
-          <PanelHeader title="Needs a human">
-            <Button size="sm" asChild>
-              <Link to="/approvals">Queue</Link>
+          <PanelHeader title="Waiting for a human decision">
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/approvals">Open approvals</Link>
             </Button>
           </PanelHeader>
           {esc.items.length === 0 ? (
-            <Empty>Queue clear</Empty>
+            <Empty>Nothing is waiting. Fixes that the gate can't promote on its own appear here.</Empty>
           ) : (
             esc.items.map(({ incident: i, decision: d }) => (
-              <Link key={d.id} to={`/incidents/${i.id}`} className="flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-b-0 hover:bg-raised">
+              <Link key={d.id} to={`/incidents/${i.id}`} className="flex items-center gap-3 border-b border-line px-4 py-3.5 transition-colors last:border-b-0 hover:bg-raised/60">
                 <SeverityTag severity={i.severity} />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{i.service}</div>

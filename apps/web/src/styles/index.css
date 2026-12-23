@@ -1,49 +1,60 @@
+@import "@fontsource-variable/instrument-sans/wdth.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
 @import "tailwindcss";
 
-/* Twyn design tokens: mission-control greyscale, colour only for status.
+/* Twyn design tokens.
+   Ink on cool paper; colour carries meaning only:
+   - status (ok / warn / crit / info) for health and gate outcomes
+   - twin violet for anything that happens in, or is measured on, the digital twin.
    Light is the default; [data-theme="dark"] on <html> switches palettes. */
 :root {
   color-scheme: light;
-  --bg: #fafafa;
+  --bg: #f3f5f8;
   --surface: #ffffff;
-  --raised: #f4f4f5;
-  --line: #e4e4e7;
-  --line-2: #d4d4d8;
-  --fg: #0a0a0b;
-  --fg-2: #52525b;
-  --fg-3: #6b6b73;
-  --accent: #0a0a0b;
-  --accent-fg: #fafafa;
-  --ok: #0e7a45;
-  --warn: #a15c00;
-  --crit: #c8261e;
+  --raised: #eef1f5;
+  --line: #e1e5ec;
+  --line-2: #cdd3dd;
+  --fg: #121826;
+  --fg-2: #48526a;
+  --fg-3: #687288;
+  --accent: #121826;
+  --accent-fg: #ffffff;
+  --twin: #5b47d6;
+  --twin-soft: #eeebfc;
+  --ok: #12805c;
+  --warn: #a85a06;
+  --crit: #c42b2b;
   --info: #1f63c6;
   --p2: #b4470f;
   --p3: #8a6a00;
   --p4: #55657d;
-  --shadow-float: 0 16px 48px rgb(0 0 0 / 0.12);
+  --shadow-float: 0 1px 2px rgb(18 24 38 / 0.06), 0 18px 48px -12px rgb(18 24 38 / 0.22);
+  --shadow-card: 0 1px 2px rgb(18 24 38 / 0.04);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0a0b;
-  --surface: #111113;
-  --raised: #18181b;
-  --line: #26262a;
-  --line-2: #3a3a40;
-  --fg: #ededef;
-  --fg-2: #a1a1aa;
-  --fg-3: #8a8a93;
-  --accent: #f4f4f5;
-  --accent-fg: #0a0a0b;
-  --ok: #3dd68c;
-  --warn: #f5a524;
-  --crit: #ff6369;
-  --info: #5eb1ff;
+  --bg: #0d1119;
+  --surface: #141a25;
+  --raised: #1b2230;
+  --line: #252d3c;
+  --line-2: #364052;
+  --fg: #e8ecf3;
+  --fg-2: #a6afc0;
+  --fg-3: #8590a5;
+  --accent: #e8ecf3;
+  --accent-fg: #0d1119;
+  --twin: #a99cff;
+  --twin-soft: #231f3f;
+  --ok: #3fcf8e;
+  --warn: #f2a93b;
+  --crit: #ff6b6b;
+  --info: #66b3ff;
   --p2: #ff8a3d;
   --p3: #e8c547;
   --p4: #94a3b8;
-  --shadow-float: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 18px 48px -8px rgb(0 0 0 / 0.6);
+  --shadow-card: none;
 }
 
 @theme inline {
@@ -57,6 +68,8 @@
   --color-fg-3: var(--fg-3);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-twin: var(--twin);
+  --color-twin-soft: var(--twin-soft);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-crit: var(--crit);
@@ -66,18 +79,70 @@
   --color-p3: var(--p3);
   --color-p4: var(--p4);
   /* The console stays dark in both themes. */
-  --color-term: #09090a;
-  --color-term-line: #26262a;
-  --color-term-fg: #ededef;
-  --color-term-dim: #8a8a93;
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-term: #0b0f17;
+  --color-term-line: #252d3c;
+  --color-term-fg: #e8ecf3;
+  --color-term-dim: #8590a5;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --shadow-float: var(--shadow-float);
+  --shadow-card: var(--shadow-card);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
+  --animate-page-in: page-in 280ms var(--ease-out-soft) both;
+  --animate-overlay-in: fade-in 180ms ease-out both;
+  --animate-overlay-out: fade-out 140ms ease-in both;
+  --animate-dialog-in: dialog-in 220ms var(--ease-out-soft) both;
+  --animate-dialog-out: dialog-out 140ms ease-in both;
+  --animate-toast-in: toast-in 320ms var(--ease-out-soft) both;
+  --animate-reveal: reveal 360ms var(--ease-out-soft) both;
 }
 
 @keyframes pulse-soft {
   50% { opacity: 0.35; }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translate(-50%, 8px) scale(0.98); }
+}
+@keyframes dialog-out {
+  to { opacity: 0; transform: translate(-50%, 4px) scale(0.99); }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+/* Twin view: a workload row grows out from the seam on each side. */
+@keyframes mirror-left {
+  from { opacity: 0; transform: translateX(24px); }
+}
+@keyframes mirror-right {
+  from { opacity: 0; transform: translateX(-24px); }
+}
+@keyframes seam-draw {
+  from { transform: scaleY(0); }
+}
+/* Traffic along a mesh edge (dash pattern length 24). */
+@keyframes mesh-flow {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes node-in {
+  from { opacity: 0; transform: scale(0.85); }
+}
+svg g[class*="node-in"] { transform-box: fill-box; transform-origin: center; }
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 @layer base {
@@ -88,14 +153,25 @@
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "ss01";
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   *, ::before, ::after { border-color: var(--line); min-width: 0; }
-  :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-  .mono, code, pre, kbd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-  input[type="range"] { accent-color: var(--fg); }
+  :focus-visible { outline: 2px solid var(--twin); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--twin-soft); color: var(--fg); }
+  .mono, code, pre, kbd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; }
+  input[type="range"] { accent-color: var(--twin); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation: none !important; transition: none !important; }
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

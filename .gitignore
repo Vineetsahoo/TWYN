@@ -37,3 +37,4 @@ logs/
 # ─── Playwright ───
 test-results/
 playwright-report/
+apps/web/dist-demo

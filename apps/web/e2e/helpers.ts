@@ -6,9 +6,9 @@ export const AGENT = { "X-Twyn-Agent-Token": "e2e-agent-token" };
 
 export async function signIn(page: Page, username: string, password = DEMO_PASSWORD) {
   await page.goto("/login");
-  const user = page.getByLabel(/user/);
+  const user = page.getByLabel(/username/i);
   await user.fill(username);
-  await page.getByLabel(/pass/).fill(password);
+  await page.getByLabel(/password/i).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 

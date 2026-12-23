@@ -41,6 +41,8 @@ export function useLiveFeed(enabled: boolean) {
         if (t.startsWith("policy")) qc.invalidateQueries({ queryKey: ["policy"] });
       };
       socket.onclose = (ev) => {
+        // A socket from an earlier mount (route change, StrictMode) must not mark the newer one as down.
+        if (closed) return;
         setConnected(false);
         // 4401: the server refused or ended this session (logged out, expired). Sign out instead of retrying.
         if (ev.code === 4401) {

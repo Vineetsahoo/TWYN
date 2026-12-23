@@ -88,7 +88,7 @@ export function PolicyPage() {
       />
       <div className="grid grid-cols-2 gap-3.5 max-[1100px]:grid-cols-1">
         <Panel>
-          <PanelHeader title="Auto-promotion threshold τ">
+          <PanelHeader title="Threshold for automatic promotion">
             <span className="font-mono text-2xl">{f2(tau)}</span>
           </PanelHeader>
           <PanelBody>
@@ -98,16 +98,16 @@ export function PolicyPage() {
               <span>0.99</span>
             </div>
             <p className="mt-3.5">
-              At τ {f2(tau)}, <b>{wouldAuto} of {decided.length}</b> past gate decisions had a trustworthy enough twin.
+              At a threshold of {f2(tau)}, <b>{wouldAuto} of {decided.length}</b> past gate decisions had a trustworthy enough twin.
             </p>
             <p className="mt-2.5 text-[13px] text-fg-3">
-              Live TFS is {f3(twin?.tfs)}, so a confirmed fix right now would{" "}
+              Twin fidelity is {f3(twin?.tfs)} right now, so a confirmed fix right now would{" "}
               {twin && twin.tfs >= tau ? <span className="text-ok">auto-promote</span> : <span className="text-warn">escalate</span>}.
             </p>
           </PanelBody>
         </Panel>
         <Panel>
-          <PanelHeader title="TFS weights">
+          <PanelHeader title="How fidelity is weighted">
             <span className={`font-mono text-[13px] ${Math.abs(sum - 1) > 0.001 ? "text-warn" : "text-fg-3"}`}>sum {f2(sum)}</span>
           </PanelHeader>
           <PanelBody>
@@ -188,7 +188,7 @@ export function PolicyPage() {
                 <div>
                   <div className="text-[13.5px]">{v.changeDescription}</div>
                   <div className="font-mono text-[12.5px] text-fg-3">
-                    τ {f2(v.policy.tfsThreshold)} · SLA {v.policy.escalationSlaMinutes}m
+                    Threshold {f2(v.policy.tfsThreshold)}, approval target {v.policy.escalationSlaMinutes}m
                   </div>
                 </div>
                 <div className="text-right text-[13px] text-fg-3">
