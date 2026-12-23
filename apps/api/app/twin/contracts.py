@@ -1,0 +1,90 @@
+"""Contracts between the twin (Person 2) and the control plane (Person 3).
+
+The work split asks for three interfaces, each with a fake version behind it so every
+track can build and demo in parallel:
+
+* ``DryRunner.run_dry_run(proposal) -> DryRunResult``: apply a fix in the twin and say
+  whether it worked.
+* ``FidelitySource.sample() -> FidelityInputs``: the four Twin Fidelity Score inputs.
+* ``ClusterReader``: read-only inventory of a cluster for the admin Cluster page.
+
+``app.twin.provider`` picks the fake or the real implementation from ``TWYN_TWIN_BACKEND``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional, Protocol
+
+from app.models.cluster import ClusterEvent, ClusterInfo, DeploymentInfo, NodeInfo, PodInfo
+from app.models.dry_run import DryRunResult
+from app.models.proposal import FixProposal
+
+
+@dataclass(frozen=True)
+class FidelityInputs:
+    """Raw TFS inputs. ``app.services.trust_scorer.compute_tfs`` turns them into a score."""
+
+    traffic_similarity: float  # 0..1, how closely twin traffic matches production
+    config_parity: float  # 0..1, share of deployment specs that match production
+    data_freshness_seconds: float  # replica lag behind production data
+    twin_stability: float  # 0..1, 1 means no pod churn in the twin
+    source: str = "fake"
+    notes: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class HealthSnapshot:
+    """Health of one deployment at one moment, measured in the twin."""
+
+    desired_replicas: int
+    ready_replicas: int
+    restart_count: int
+    error_rate: Optional[float] = None  # 0..1, from Prometheus when available
+    latency_p99_ms: Optional[float] = None
+
+    @property
+    def ready_ratio(self) -> float:
+        if self.desired_replicas <= 0:
+            return 0.0
+        return min(1.0, self.ready_replicas / self.desired_replicas)
+
+
+class DryRunner(Protocol):
+    async def run_dry_run(self, proposal: FixProposal, current_tfs: float) -> DryRunResult:
+        """Apply ``proposal`` in the twin, measure health before and after, return the result.
+
+        Must never raise for twin problems: an unreachable twin is reported as
+        ``twin_unavailable`` so the decision gate escalates.
+        """
+        ...
+
+
+class FidelitySource(Protocol):
+    async def sample(self) -> FidelityInputs: ...
+
+    async def resync(self) -> None:
+        """Refresh the twin from production (config and data); the next sample reflects it."""
+        ...
+
+
+class ClusterReader(Protocol):
+    """Read-only. Nothing here may change a cluster."""
+
+    async def list_clusters(self) -> list[ClusterInfo]: ...
+
+    async def list_nodes(self, cluster: str) -> list[NodeInfo]: ...
+
+    async def list_deployments(
+        self, cluster: str, namespace: Optional[str] = None
+    ) -> list[DeploymentInfo]: ...
+
+    async def list_pods(self, cluster: str, namespace: Optional[str] = None) -> list[PodInfo]: ...
+
+    async def list_events(
+        self, cluster: str, namespace: Optional[str] = None, limit: int = 50
+    ) -> list[ClusterEvent]: ...
+
+
+class UnknownClusterError(KeyError):
+    """The cluster name is not one Twyn manages."""

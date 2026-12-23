@@ -1,0 +1,11 @@
+# Local digital twin. Same shape as production, smaller.
+# kindnet enforces NetworkPolicy (kind >= v0.24), which the twin's isolation rules need.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: twyn-twin
+nodes:
+  - role: control-plane
+    # Prometheus NodePort, so the API on the host can query it at localhost:9092
+    extraPortMappings:
+      - { containerPort: 30090, hostPort: 9092, listenAddress: "127.0.0.1" }
+  - role: worker

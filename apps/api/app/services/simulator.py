@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 import logging
-import random
 import uuid
 
 from app.models.incident import (
@@ -21,6 +20,7 @@ from app.models.proposal import ActionType, FixProposal
 from app.models.twin import TwinFidelitySnapshot
 from app.core.events import event_bus
 from app.services.trust_scorer import compute_tfs
+from app.twin.provider import get_fidelity_source
 from app.db.store import store
 
 logger = logging.getLogger(__name__)
@@ -72,22 +72,16 @@ class LifecycleSimulator:
                 await asyncio.sleep(15)
 
     async def _simulate_tfs_jitter(self, timestamp: str) -> None:
-        """Slightly alter TFS components to demonstrate real-time telemetry updates."""
+        """Sample the TFS inputs (fake drift or real measurements) and publish a new score."""
         policy = store.get_policy()
         if not policy:
             return
 
-        latest = store.get_latest_tfs()
-        prev_traffic = latest.traffic_similarity if latest else 0.91
-        prev_config = latest.config_parity if latest else 0.95
-        prev_stability = latest.twin_stability if latest else 0.88
-
-        # Add minor natural fluctuations
-        traffic = round(max(0.70, min(0.99, prev_traffic + random.uniform(-0.02, 0.02))), 3)
-        config = round(max(0.80, min(1.0, prev_config + random.uniform(-0.01, 0.01))), 3)
-        freshness = round(random.uniform(90.0, 360.0), 1)
-        stability = round(max(0.75, min(0.99, prev_stability + random.uniform(-0.02, 0.02))), 3)
-
+        inputs = await get_fidelity_source().sample()
+        traffic = inputs.traffic_similarity
+        config = inputs.config_parity
+        freshness = inputs.data_freshness_seconds
+        stability = inputs.twin_stability
         new_tfs = compute_tfs(traffic, config, freshness, stability, policy.weights)
 
         snapshot = TwinFidelitySnapshot(
