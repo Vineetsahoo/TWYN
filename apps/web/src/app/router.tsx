@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router-dom";
+import { createBrowserRouter, createHashRouter, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { AppShell } from "@/app/AppShell";
 import { Skeleton } from "@/components/ui/panel";
@@ -26,7 +26,10 @@ function RequireAuth() {
   return <Outlet />;
 }
 
-export const router = createBrowserRouter([
+// The demo build is served from a single static page, so it routes on the hash.
+const createRouter = import.meta.env.VITE_DEMO === "1" ? createHashRouter : createBrowserRouter;
+
+export const router = createRouter([
   { path: "/login", element: <LoginPage /> },
   {
     element: <RequireAuth />,

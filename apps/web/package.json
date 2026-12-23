@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:demo": "tsc && VITE_DEMO=1 VITE_API_BASE_URL=https://api.twyn.demo VITE_WS_URL=wss://api.twyn.demo vite build --base ./ --outDir dist-demo"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

@@ -233,7 +233,9 @@ export function LoginPage() {
 
         <div className="flex items-center gap-2 text-[12.5px] text-fg-3" role="status">
           <span className={cn("size-1.5 rounded-full", health == null ? "bg-fg-3" : health.ok ? "bg-ok" : "bg-crit")} />
-          {health == null
+          {import.meta.env.VITE_DEMO === "1"
+            ? "Demo with sample data. Nothing here connects to a real cluster."
+            : health == null
             ? "Checking the control plane…"
             : health.ok
               ? `Control plane at ${new URL(API_BASE_URL).host} is reachable (${health.ms} ms)`

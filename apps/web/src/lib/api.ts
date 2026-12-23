@@ -37,12 +37,31 @@ export class ApiError extends Error {
   }
 }
 
-let authToken: string | null = localStorage.getItem(TOKEN_KEY);
+/** localStorage can be missing or throw (private mode, sandboxed frames); the session then lasts one page load. */
+const store = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string | null) => {
+    try {
+      if (v) localStorage.setItem(k, v);
+      else localStorage.removeItem(k);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+};
+export const safeStorage = store;
+
+let authToken: string | null = store.get(TOKEN_KEY);
 
 export function setAuthToken(token: string | null) {
   authToken = token;
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  store.set(TOKEN_KEY, token);
 }
 
 export const getAuthToken = () => authToken;
