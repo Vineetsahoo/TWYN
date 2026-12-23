@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, CircleCheck, Database, Lock, Mail, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { VerdictChip } from "@/components/status";
 import { type Pod } from "@/features/cluster/data";
 import { useClusterSnapshot } from "@/features/cluster/useClusterSnapshot";
+import { ClusterMap, MeshView } from "@/features/twin/Topology";
 import { api } from "@/lib/api";
 import { useDecisions, useIncidents, useTwinStatus } from "@/lib/queries";
 import { can, useAuth } from "@/lib/stores/auth";
@@ -453,6 +454,10 @@ export function TwinViewPage() {
   const [ns, setNs] = useState("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const view = (["workloads", "mesh", "cluster"] as const).find((v) => v === params.get("view")) ?? "workloads";
+  const env = params.get("side") === "prod" ? "prod" : "twin";
+  const setView = (v: string, side = env) => setParams(v === "workloads" ? {} : { view: v, side }, { replace: true });
 
   const testing = incidents?.items.find((i) => i.status === "dry_running");
   const namespaces = [...new Set(rows.map((r) => r.namespace))];
@@ -525,7 +530,57 @@ export function TwinViewPage() {
         </p>
       )}
 
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-[1180px]:grid-cols-1">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg bg-raised p-0.5" role="tablist" aria-label="How to show the clusters">
+          {(
+            [
+              ["workloads", "Side by side"],
+              ["mesh", "Service mesh"],
+              ["cluster", "Cluster map"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={view === k}
+              onClick={() => setView(k)}
+              className={cn(
+                "rounded-md px-3.5 py-1.5 text-[13.5px] font-medium text-fg-2 transition-[background-color,color,box-shadow] duration-150 hover:text-fg",
+                view === k && "bg-surface text-fg shadow-card ring-1 ring-line",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {view !== "workloads" && (
+          <div className="flex rounded-lg border border-line bg-surface p-0.5" role="group" aria-label="Cluster to show">
+            {(["twin", "prod"] as const).map((e) => (
+              <button
+                key={e}
+                aria-pressed={env === e}
+                onClick={() => setView(view, e)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium text-fg-2 transition-colors duration-150",
+                  env === e && (e === "twin" ? "bg-twin-soft text-twin" : "bg-raised text-fg"),
+                )}
+              >
+                <i className={cn("size-1.5 rounded-full", e === "twin" ? "bg-twin" : "bg-ok")} />
+                {e === "twin" ? `Twin (${twin.snap.name})` : `Production (${prod.snap.name})`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {view !== "workloads" && (
+        <Panel key={`${view}-${env}`} className="mt-3 animate-page-in overflow-hidden">
+          {view === "mesh" ? <MeshView snap={(env === "twin" ? twin : prod).snap} /> : <ClusterMap snap={(env === "twin" ? twin : prod).snap} />}
+        </Panel>
+      )}
+
+      {view === "workloads" && (
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_340px] gap-4 max-[1180px]:grid-cols-1">
         <Panel className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-4 py-3">
             <div className="flex rounded-lg bg-raised p-0.5" role="tablist" aria-label="Filter workloads">
@@ -594,6 +649,7 @@ export function TwinViewPage() {
           <Isolation lagSeconds={status?.components.dataFreshnessSeconds} lastResync={status?.lastResyncAt} />
         </div>
       </div>
+      )}
     </>
   );
 }

@@ -104,3 +104,15 @@ test("the twin view shows production and the twin side by side", async ({ page }
   await page.getByRole("tab", { name: /Differences/ }).click();
   await expect(page.getByRole("heading", { name: "How the twin is kept safe" })).toBeVisible();
 });
+
+test("the twin can be seen as a service mesh and as a cluster map", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin");
+  await page.getByRole("tab", { name: "Service mesh" }).click();
+  await page.getByRole("button", { name: /^order-gateway/ }).click();
+  await expect(page.getByText("Called by")).toBeVisible();
+  await page.getByRole("tab", { name: "Cluster map" }).click();
+  await expect(page.getByText(/isolated network, no route to production/)).toBeVisible();
+  await page.getByRole("button", { name: /Production/ }).click();
+  await expect(page.getByText(/production network/)).toBeVisible();
+});

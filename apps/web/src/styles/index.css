@@ -132,6 +132,14 @@
 @keyframes seam-draw {
   from { transform: scaleY(0); }
 }
+/* Traffic along a mesh edge (dash pattern length 24). */
+@keyframes mesh-flow {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes node-in {
+  from { opacity: 0; transform: scale(0.85); }
+}
+svg g[class*="node-in"] { transform-box: fill-box; transform-origin: center; }
 @keyframes sweep {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
