@@ -126,3 +126,10 @@ test("the cluster opens as a 3D model and goes full screen", async ({ page }) =>
   await page.getByRole("button", { name: "Exit full screen" }).click();
   await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
 });
+
+test("the 3D model lists the defects on the request path", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin?view=3d&side=prod");
+  const list = page.getByLabel("Defects", { exact: true }).and(page.locator("div"));
+  await expect(list.getByText(/on the request path|No defects/)).toBeVisible();
+});

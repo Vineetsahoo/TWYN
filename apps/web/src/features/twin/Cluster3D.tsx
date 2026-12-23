@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import type { ClusterSnapshot, Pod } from "@/features/cluster/data";
 import { CALLS } from "@/features/twin/Topology";
-import type { Tone } from "@/lib/types";
+import { OPEN_STATUSES, STATUS } from "@/components/status";
+import type { Incident, Tone } from "@/lib/types";
 import { cn, plural } from "@/lib/utils";
 
 type Kind = "traffic" | "service" | "control" | "node" | "pod";
@@ -40,6 +41,19 @@ interface E3 {
   flow: boolean;
   /** The flat cluster network: every node reaches every other node. */
   net?: boolean;
+  /** On the path of a defect: drawn red and cut in the middle, and traffic stops at the cut. */
+  broken?: boolean;
+}
+
+/** Where something has gone wrong: a service with an open incident or failing pods, or a fix that failed. */
+export interface Defect {
+  service: string;
+  node: number;
+  kind: "error" | "pipeline";
+  tone: "crit" | "warn";
+  title: string;
+  detail: string;
+  incident?: Incident;
 }
 
 const RANK: Record<Tone, number> = { crit: 0, info: 1, warn: 2, mute: 3, ok: 4 };
@@ -47,7 +61,7 @@ const worstOf = (pods: Pod[]) => pods.reduce<Tone>((w, p) => (RANK[p.tone] < RAN
 const KIND_LABEL: Record<Kind, string> = { traffic: "Entry point", service: "Service", control: "Control plane", node: "Worker node", pod: "Pod" };
 const TONE_TEXT: Record<Tone, string> = { ok: "Healthy", mute: "Healthy", warn: "Degraded", crit: "Crashing", info: "Fix being tested" };
 
-function buildModel(snap: ClusterSnapshot) {
+function buildModel(snap: ClusterSnapshot, incidents: Incident[]) {
   const nodes: N3[] = [];
   const edges: E3[] = [];
   const add = (n: N3) => nodes.push(n) - 1;
@@ -99,13 +113,50 @@ function buildModel(snap: ClusterSnapshot) {
   // The control plane schedules every workload.
   services.forEach((s) => edges.push({ a: control, b: svcIndex.get(s)!, flow: false }));
 
-  return { nodes, edges };
+  // Defects, worst first. An error cuts the request links into the service and out to its pods;
+  // a broken pipeline (a fix that failed and was rolled back) cuts the control plane's link to it.
+  const defects: Defect[] = [];
+  for (const name of services) {
+    const node = svcIndex.get(name)!;
+    const pods = nodes[node].pods ?? [];
+    const sick = pods.filter((p) => p.tone === "crit" || p.tone === "warn");
+    const open = incidents.find((i) => i.service === name && OPEN_STATUSES.includes(i.status));
+    const failed = incidents.find((i) => i.service === name && i.status === "failed");
+    if (open || sick.length) {
+      const crit = sick.some((p) => p.tone === "crit") || open?.severity === "P1" || open?.severity === "P2";
+      defects.push({
+        service: name,
+        node,
+        kind: "error",
+        tone: crit ? "crit" : "warn",
+        title: sick.length ? `${sick[0].status} on ${plural(sick.length, "pod")}` : (open?.diagnosis?.rootCause?.split(":")[0] ?? "Open incident"),
+        detail: open ? `${open.severity} · ${STATUS[open.status][0]}${open.diagnosis?.rootCause ? ` · ${open.diagnosis.rootCause}` : ""}` : "Pods are failing health checks",
+        incident: open,
+      });
+      for (const e of edges) {
+        if (!e.flow) continue;
+        if (e.b === node) e.broken = true;
+        if (e.a === node && nodes[e.b].kind === "pod" && sick.includes(nodes[e.b].pod!)) e.broken = true;
+      }
+    }
+    if (failed) {
+      defects.push({ service: name, node, kind: "pipeline", tone: "crit", title: "Fix failed and was rolled back", detail: `${failed.severity} · the remediation pipeline broke at this service`, incident: failed });
+      for (const e of edges) if (e.a === control && e.b === node) e.broken = true;
+    }
+  }
+  defects.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "crit" ? -1 : 1));
+  for (const d of defects) if (RANK[nodes[d.node].tone] > RANK[d.tone]) nodes[d.node].tone = d.tone;
+
+  return { nodes, edges, defects };
 }
 
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
-export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
-  const model = useMemo(() => buildModel(snap), [snap]);
+const NONE: Incident[] = [];
+
+export function Cluster3D({ snap, incidents = NONE }: { snap: ClusterSnapshot; incidents?: Incident[] }) {
+  const model = useMemo(() => buildModel(snap, incidents), [snap, incidents]);
+  const defectAt = useMemo(() => new Map(model.defects.map((d) => [d.node, d])), [model]);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ yaw: 0.6, pitch: 0.62, zoom: 1, spin: true });
@@ -117,8 +168,9 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
   const [full, setFull] = useState(false);
   const [showPods, setShowPods] = useState(true);
   const [showFlow, setShowFlow] = useState(true);
-  const state = useRef({ hover, picked, showPods, showFlow });
-  state.current = { hover, picked, showPods, showFlow };
+  const [showDefects, setShowDefects] = useState(true);
+  const state = useRef({ hover, picked, showPods, showFlow, showDefects });
+  state.current = { hover, picked, showPods, showFlow, showDefects };
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   useEffect(() => {
@@ -154,7 +206,8 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
       }
       const v = view.current;
       if (v.spin && !drag.current) v.yaw += dt * 0.00012;
-      const { hover: hv, picked: pk, showPods: sp, showFlow: sf } = state.current;
+      const { hover: hv, picked: pk, showPods: sp, showFlow: sf, showDefects: sd } = state.current;
+      const defectNodes = new Set(model.defects.map((d) => d.node));
       const focus = hv ?? pk;
       const twin = snap.env === "twin";
 
@@ -181,6 +234,7 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
         const a = P[e.a], b = P[e.b];
         const depth = Math.max(0.18, Math.min(1, 1.15 - (a.z + b.z) * 0.22));
         const on = touches(e);
+        if (sd && e.broken) continue; // drawn on top, below
         ctx.globalAlpha = focus != null ? (on ? 0.95 : 0.06) : depth * (e.flow ? 0.75 : e.net ? 0.55 : 0.5);
         ctx.strokeStyle = on ? (twin ? colours.twin : colours.fg) : colours.line;
         ctx.lineWidth = on ? 2 : e.flow ? 1.4 : 1;
@@ -192,6 +246,39 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
       }
       ctx.setLineDash([]);
 
+      // Defect lines: red, cut in the middle with a cross, pulsing.
+      if (sd) {
+        const pulse = reduced ? 1 : 0.7 + 0.3 * Math.sin(t / 260);
+        for (const e of model.edges) {
+          if (!e.broken || !visible(e.a) || !visible(e.b)) continue;
+          if (focus != null && !touches(e)) continue;
+          const a = P[e.a], b = P[e.b];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = dx / len, uy = dy / len;
+          const mx = a.x + dx / 2, my = a.y + dy / 2;
+          const gap = Math.min(9, len / 6);
+          ctx.strokeStyle = colours.crit;
+          ctx.lineWidth = 2.6;
+          ctx.globalAlpha = pulse;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(mx - ux * gap, my - uy * gap);
+          ctx.moveTo(mx + ux * gap, my + uy * gap);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          const c = 5;
+          ctx.lineWidth = 2.4;
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(mx - c, my - c);
+          ctx.lineTo(mx + c, my + c);
+          ctx.moveTo(mx + c, my - c);
+          ctx.lineTo(mx - c, my + c);
+          ctx.stroke();
+        }
+      }
+
       // Flow: dots travelling along request links
       if (sf) {
         const tt = reduced ? 0.5 : t / 1000;
@@ -199,10 +286,12 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
           if (!e.flow || !visible(e.a) || !visible(e.b)) return;
           if (focus != null && !touches(e)) return;
           const a = P[e.a], b = P[e.b];
+          const cut = sd && e.broken;
           for (const off of [0, 0.5]) {
-            const f = (tt * 0.45 + off + ((n * 0.137) % 1)) % 1;
-            ctx.globalAlpha = 0.85 * Math.sin(f * Math.PI);
-            ctx.fillStyle = twin ? colours.twin : colours.fg;
+            // Traffic on a broken link reaches the cut and stops there.
+            const f = cut ? ((tt * 0.45 + off + ((n * 0.137) % 1)) % 1) * 0.44 : (tt * 0.45 + off + ((n * 0.137) % 1)) % 1;
+            ctx.globalAlpha = cut ? 0.9 * (1 - f / 0.44) + 0.1 : 0.85 * Math.sin(f * Math.PI);
+            ctx.fillStyle = cut ? colours.crit : twin ? colours.twin : colours.fg;
             ctx.beginPath();
             ctx.arc(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 2.2 * ((a.k + b.k) / 2), 0, Math.PI * 2);
             ctx.fill();
@@ -231,6 +320,15 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
           ctx.stroke();
           ctx.globalAlpha = linked ? 1 : 0.25;
         }
+        if (sd && defectNodes.has(i)) {
+          ctx.strokeStyle = colours.crit;
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = (linked ? 0.7 : 0.2) * (reduced ? 1 : 0.5 + 0.5 * Math.sin(t / 260));
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 6 + (reduced ? 0 : 3 * ((t / 900) % 1)), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = linked ? 1 : 0.25;
+        }
         ctx.fillStyle = n.kind === "control" ? (twin ? colours.twin : colours.fg) : status && n.kind === "pod" ? status : colours.surface;
         ctx.strokeStyle = status ?? (n.kind === "control" ? (twin ? colours.twin : colours.fg) : colours.fg);
         ctx.lineWidth = i === pk ? 4 : n.kind === "pod" ? 2 : 3;
@@ -247,7 +345,7 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
         }
         if (n.kind !== "pod" || i === focus) {
           ctx.font = `${n.kind === "control" || n.kind === "traffic" ? 600 : 500} ${Math.round(12 * Math.max(0.85, Math.min(1.2, p.k)))}px ${css("--font-sans") || "sans-serif"}`;
-          ctx.fillStyle = n.kind === "traffic" && twin ? colours.twin : colours.fg;
+          ctx.fillStyle = sd && defectNodes.has(i) ? colours.crit : n.kind === "traffic" && twin ? colours.twin : colours.fg;
           ctx.globalAlpha = linked ? Math.max(0.45, Math.min(1, p.k)) : 0.2;
           ctx.fillText(n.label, p.x, p.y + r + 15);
         }
@@ -364,6 +462,9 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
         </div>
         <span className="flex-1" />
         <label className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-[13px] backdrop-blur">
+          <input type="checkbox" checked={showDefects} onChange={(e) => setShowDefects(e.target.checked)} /> Defects
+        </label>
+        <label className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-[13px] backdrop-blur">
           <input type="checkbox" checked={showPods} onChange={(e) => setShowPods(e.target.checked)} /> Pods
         </label>
         <label className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-[13px] backdrop-blur">
@@ -382,6 +483,34 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
           {full ? "Exit full screen" : "Full screen"}
         </Button>
       </div>
+
+      {showDefects && (
+        <div className="absolute top-14 left-3 z-10 w-[290px] rounded-lg border border-line bg-surface/95 text-[13px] backdrop-blur max-sm:hidden" aria-label="Defects">
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+            <i className={cn("size-2 rounded-full", model.defects.length ? "bg-crit" : "bg-ok")} />
+            <span className="font-medium">{model.defects.length ? `${plural(model.defects.length, "defect")} on the request path` : "No defects: every link is healthy"}</span>
+          </div>
+          {model.defects.length > 0 && (
+            <ul className="max-h-[220px] overflow-auto py-1">
+              {model.defects.map((d) => (
+                <li key={`${d.service}-${d.kind}`}>
+                  <button
+                    onClick={() => setPicked(d.node)}
+                    className={cn("block w-full px-3 py-1.5 text-left transition-colors hover:bg-raised", picked === d.node && "bg-raised")}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <i className={cn("size-1.5 shrink-0 rounded-full", d.tone === "crit" ? "bg-crit" : "bg-warn")} />
+                      <span className="truncate font-medium">{d.service}</span>
+                      <span className="ml-auto shrink-0 text-[12px] text-fg-3">{d.kind === "pipeline" ? "Pipeline broke" : "Error"}</span>
+                    </span>
+                    <span className="block truncate pl-3 text-[12.5px] text-fg-2">{d.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <canvas
         ref={canvas}
@@ -402,6 +531,7 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
         <div className="font-medium text-fg">Top to bottom: how a request flows</div>
         <div className={cn("mt-0.5", !full && "max-lg:hidden")}>Traffic, then services, then pods. The control plane in the middle runs the worker nodes (dashed links), and every node can reach every other node (grey mesh).</div>
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+          <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-crit" /> Broken link (red cross marks the break)</span>
           <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-crit" /> Crashing</span>
           <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-warn" /> Degraded</span>
           <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-twin" /> Fix being tested</span>
@@ -423,7 +553,17 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
           </div>
           {sel.kind !== "traffic" && sel.kind !== "control" && (
             <div className="mt-2">
-              <Chip tone={sel.tone === "ok" ? "ok" : sel.tone}>{sel.pod ? sel.pod.status : TONE_TEXT[sel.tone]}</Chip>
+              <Chip tone={sel.tone === "ok" ? "ok" : sel.tone}>{sel.pod ? sel.pod.status : defectAt.get(picked!) ? (defectAt.get(picked!)!.kind === "pipeline" ? "Pipeline broke" : "Error on the request path") : TONE_TEXT[sel.tone]}</Chip>
+            </div>
+          )}
+          {defectAt.get(picked!) && (
+            <div className="mt-3 rounded-lg border border-crit/30 bg-crit/5 px-3 py-2">
+              {model.defects.filter((d) => d.node === picked).map((d) => (
+                <div key={d.kind} className="[&+&]:mt-2">
+                  <div className="font-medium text-crit">{d.kind === "pipeline" ? "Pipeline broke here" : "Error here"}: {d.title}</div>
+                  <div className="mt-0.5 text-[12.5px] text-fg-2">{d.detail}</div>
+                </div>
+              ))}
             </div>
           )}
           <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5">
@@ -462,9 +602,9 @@ export function Cluster3D({ snap }: { snap: ClusterSnapshot }) {
             <dt className="text-fg-3">Links</dt>
             <dd>{model.edges.filter((e) => e.a === picked || e.b === picked).length}</dd>
           </dl>
-          {(sel.pod?.incident ?? sel.pods?.find((p) => p.incident)?.incident) && (
+          {(defectAt.get(picked!)?.incident ?? sel.pod?.incident ?? sel.pods?.find((p) => p.incident)?.incident) && (
             <Button size="sm" asChild className="mt-3">
-              <Link to={`/incidents/${(sel.pod?.incident ?? sel.pods!.find((p) => p.incident)!.incident)!.id}`}>
+              <Link to={`/incidents/${(defectAt.get(picked!)?.incident ?? sel.pod?.incident ?? sel.pods!.find((p) => p.incident)!.incident)!.id}`}>
                 Open the incident
                 <ArrowRight />
               </Link>

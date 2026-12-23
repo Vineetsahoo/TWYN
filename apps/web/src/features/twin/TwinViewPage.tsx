@@ -580,7 +580,7 @@ export function TwinViewPage() {
           {view === "mesh" ? (
             <MeshView snap={(env === "twin" ? twin : prod).snap} />
           ) : view === "3d" ? (
-            <Cluster3D snap={(env === "twin" ? twin : prod).snap} />
+            <Cluster3D snap={(env === "twin" ? twin : prod).snap} incidents={incidents?.items} />
           ) : (
             <ClusterMap snap={(env === "twin" ? twin : prod).snap} />
           )}
