@@ -116,3 +116,13 @@ test("the twin can be seen as a service mesh and as a cluster map", async ({ pag
   await page.getByRole("button", { name: /Production/ }).click();
   await expect(page.getByText(/production network/)).toBeVisible();
 });
+
+test("the cluster opens as a 3D model and goes full screen", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin?view=3d&side=twin");
+  await expect(page.getByRole("img", { name: /3D model of twin-eu-1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect(page.getByRole("button", { name: "Exit full screen" })).toBeVisible();
+  await page.getByRole("button", { name: "Exit full screen" }).click();
+  await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
+});

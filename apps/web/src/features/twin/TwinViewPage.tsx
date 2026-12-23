@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { VerdictChip } from "@/components/status";
 import { type Pod } from "@/features/cluster/data";
 import { useClusterSnapshot } from "@/features/cluster/useClusterSnapshot";
+import { Cluster3D } from "@/features/twin/Cluster3D";
 import { ClusterMap, MeshView } from "@/features/twin/Topology";
 import { api } from "@/lib/api";
 import { useDecisions, useIncidents, useTwinStatus } from "@/lib/queries";
@@ -455,7 +456,7 @@ export function TwinViewPage() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
-  const view = (["workloads", "mesh", "cluster"] as const).find((v) => v === params.get("view")) ?? "workloads";
+  const view = (["workloads", "mesh", "cluster", "3d"] as const).find((v) => v === params.get("view")) ?? "workloads";
   const env = params.get("side") === "prod" ? "prod" : "twin";
   const setView = (v: string, side = env) => setParams(v === "workloads" ? {} : { view: v, side }, { replace: true });
 
@@ -537,6 +538,7 @@ export function TwinViewPage() {
               ["workloads", "Side by side"],
               ["mesh", "Service mesh"],
               ["cluster", "Cluster map"],
+              ["3d", "3D model"],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -575,7 +577,13 @@ export function TwinViewPage() {
 
       {view !== "workloads" && (
         <Panel key={`${view}-${env}`} className="mt-3 animate-page-in overflow-hidden">
-          {view === "mesh" ? <MeshView snap={(env === "twin" ? twin : prod).snap} /> : <ClusterMap snap={(env === "twin" ? twin : prod).snap} />}
+          {view === "mesh" ? (
+            <MeshView snap={(env === "twin" ? twin : prod).snap} />
+          ) : view === "3d" ? (
+            <Cluster3D snap={(env === "twin" ? twin : prod).snap} />
+          ) : (
+            <ClusterMap snap={(env === "twin" ? twin : prod).snap} />
+          )}
         </Panel>
       )}
 
