@@ -1,0 +1,32 @@
+# Synthetic traffic with a fixed mix across services. Runs in both clusters: in production it
+# stands in for users, in the twin it is the replay that traffic similarity is measured on.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traffic
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: load, namespace: traffic, labels: { app: load } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: load } }
+  template:
+    metadata: { labels: { app: load } }
+    spec:
+      containers:
+        - name: load
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              while true; do
+                for i in 1 2 3 4 5 6; do wget -q -T 2 -O /dev/null http://order-gateway.production/ ; done
+                for i in 1 2 3;       do wget -q -T 2 -O /dev/null http://user-auth-service.production/ ; done
+                wget -q -T 2 -O /dev/null http://payment-service.production/
+                sleep 1
+              done
+          resources:
+            requests: { cpu: 10m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }

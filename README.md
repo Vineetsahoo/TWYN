@@ -57,6 +57,7 @@ twyn/
 │   │   │   │   └── v1/               # REST endpoints under /api/v1 (PRD §7)
 │   │   │   ├── models/               # Pydantic schemas (Incident, Proposal, …)
 │   │   │   ├── services/             # Decision gate, trust scorer, simulator
+│   │   │   ├── twin/                 # Digital twin: dry-runs, TFS inputs, cluster reads (fake or kube)
 │   │   │   └── db/                   # In-memory store + demo seed data
 │   │   └── tests/                    # Pytest: one file per area + gate unit tests
 │   └── web/                          # React + TypeScript + Vite dashboard
@@ -73,7 +74,7 @@ twyn/
 │   ├── team/                         # Work split for the three-person team
 │   ├── design/                       # Style preview + clickable prototype
 │   └── reports/                      # Project status report (PDF)
-├── infra/                            # IaC (Terraform, K8s manifests, chaos) — planned
+├── infra/                            # kind prod + twin clusters, isolation, chaos (infra/README.md)
 ├── scripts/                          # dev.sh / dev.ps1, report generators
 ├── turbo.json                        # Monorepo build pipeline
 ├── docker-compose.yml                # Multi-container local deployment
@@ -116,6 +117,11 @@ docker-compose up --build
    Web interface available at `http://localhost:5173`.
 
 3. **Both at once:** `./scripts/dev.sh` (macOS/Linux) or `scripts/dev.ps1` (Windows).
+
+### Against a real twin (kind)
+
+`TWYN_TWIN_BACKEND=fake` (the default) simulates the twin. To dry-run fixes against real
+clusters, run `infra/kind/up.sh` and see [`infra/README.md`](infra/README.md).
 
 ### Tests
 ```bash

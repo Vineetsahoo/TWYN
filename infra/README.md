@@ -1,16 +1,84 @@
-# Twyn Infrastructure & Deployment Manifests
+# Twyn infrastructure: production, the digital twin and chaos
 
-This directory contains Infrastructure-as-Code (IaC) templates, Kubernetes manifests, and observability configurations specified in PRD §10:
+Owned by the platform track (Person 2 in [`docs/team/work-split.md`](../docs/team/work-split.md)).
 
 ```
 infra/
-├── terraform/               # Cluster provisioning (AWS EKS / GCP GKE)
-│   ├── modules/             # Reusable k8s-cluster, networking, and observability modules
-│   └── environments/        # Environment configurations (production, twin, staging)
-├── k8s/                     # Kustomize base and environment overlays
-│   ├── base/                # Core application manifests and NetworkPolicies
-│   └── overlays/            # Production and Twin cluster-specific overlays
-├── argo/                    # GitOps deployment sync manifests
-├── chaos/                   # Chaos engineering fault-injection scenarios (pod-kill, latency)
-└── observability/           # Prometheus, Grafana, and Loki configs for drift monitoring
+├── kind/                     # Local clusters: twyn-prod and twyn-twin
+│   ├── prod.yaml, twin.yaml  #   kind configs (Prometheus on localhost:9091 / :9092)
+│   ├── up.sh, down.sh        #   create/delete both clusters and deploy everything
+│   └── twin.env              #   env vars to run the API against them
+├── k8s/
+│   ├── workloads/            # Demo services in the `production` namespace (podinfo)
+│   ├── monitoring/           # One Prometheus per cluster
+│   ├── traffic/              # Synthetic traffic (users in prod, replay in the twin)
+│   └── twin-isolation/       # NetworkPolicies fencing in the twin + check.sh to prove it
+├── chaos/inject.sh           # crashloop | oom | cpu | heal
+└── tests/e2e_dry_run.py      # Real dry-run against both clusters (runs in CI)
 ```
+
+## Run it locally
+
+Needs Docker, [kind](https://kind.sigs.k8s.io/) v0.24 or later (its kindnet CNI enforces
+NetworkPolicy) and kubectl.
+
+```bash
+infra/kind/up.sh                                # both clusters, workloads, Prometheus, isolation
+infra/k8s/twin-isolation/check.sh               # prove the twin can't reach anything outside
+infra/chaos/inject.sh crashloop user-auth-service   # break production
+
+cd apps/api && pip install -e ".[twin]"
+set -a && source ../../infra/kind/twin.env && set +a
+python ../../infra/tests/e2e_dry_run.py        # or: uvicorn app.main:app --port 8000
+```
+
+`infra/kind/down.sh` deletes both clusters.
+
+## How the twin plugs into the API
+
+The API talks to the twin only through three contracts in
+[`apps/api/app/twin/contracts.py`](../apps/api/app/twin/contracts.py). `TWYN_TWIN_BACKEND`
+chooses the implementation: `fake` (default, no cluster needed, the old simulated behaviour)
+or `kube` (the real clusters).
+
+| Contract | Used by | Real version (`kube`) |
+|---|---|---|
+| `DryRunner.run_dry_run(proposal, tfs) → DryRunResult` | `POST /api/v1/proposals/{id}/dry-run` | Copies the deployment from production to the twin so the twin shows the incident, watches it, applies the fix (restart, rollback, scale or patch config), waits for the rollout, watches again and classifies the result (`app/twin/outcome.py`) |
+| `FidelitySource.sample() → FidelityInputs`, `resync()` | TFS loop, `POST /api/v1/twin/resync` | Traffic similarity from both Prometheus servers, config parity by comparing deployment specs, data freshness from a lag metric or the last resync, stability from twin nodes and system pods |
+| `ClusterReader` | `GET /api/v1/clusters/...` (read-only) | Nodes, deployments, pods and events of either cluster |
+
+Rules the real twin follows:
+
+- **Anything unmeasurable counts against trust.** No traffic data gives similarity 0, and no lag metric and no resync gives an hour of staleness, so a blind twin escalates instead of auto-promoting.
+- **An unreachable twin never raises.** The dry-run returns `twin_unavailable` and the gate escalates.
+- **A twin that never showed the incident can't vouch for a fix.** That's `inconclusive`, not `confirmed_fix`.
+- **One dry-run per deployment at a time.**
+- **Production is only read.** Dry-runs change the twin; promotion to production belongs to the control plane's Promotion Service.
+
+### Dry-run outcomes
+
+| Before the fix | After the fix | Outcome |
+|---|---|---|
+| unhealthy | healthy | `confirmed_fix` |
+| unhealthy | unhealthy, fewer ready pods or more errors | `made_worse` |
+| unhealthy | unhealthy, no better | `no_effect` (`timed_out` if the rollout never finished) |
+| healthy | healthy | `inconclusive` |
+| healthy | unhealthy | `made_worse` |
+
+Healthy means every replica ready, no restarts during the observation window and, when
+Prometheus is wired, an error rate under 2%.
+
+## Twin isolation
+
+[`k8s/twin-isolation/network-policies.yaml`](k8s/twin-isolation/network-policies.yaml) is
+applied to the twin only: default deny in and out, then allow cluster DNS, traffic between twin
+workloads, and scraping and replay traffic in. `check.sh` confirms that in-twin calls work and
+that the internet (by IP and by name), the production API server and NodePorts, and the cloud metadata address
+are all unreachable.
+
+## Not done yet
+
+- Terraform for EKS or GKE (the kind setup is the local stand-in).
+- Watching production after a promotion and rolling back automatically.
+- A data-lag metric from a real sanitised database replica (`TWYN_DATA_LAG_QUERY` is ready for it).
+- Docker images and a deploy pipeline.

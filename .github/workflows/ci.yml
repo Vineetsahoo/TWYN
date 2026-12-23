@@ -46,3 +46,48 @@ jobs:
         run: |
           cd apps/web
           npm run build
+
+  twin-e2e:
+    name: Digital twin end to end (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install kind and kubectl
+        run: |
+          curl -sSLo kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+          sudo install kind /usr/local/bin/kind
+          curl -sSLo kubectl "https://dl.k8s.io/release/$(curl -sSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          sudo install kubectl /usr/local/bin/kubectl
+      - name: Lint infra scripts
+        run: shellcheck infra/kind/*.sh infra/chaos/*.sh infra/k8s/twin-isolation/*.sh
+      - name: Bring up production and twin clusters
+        run: infra/kind/up.sh
+      - name: Check the twin is isolated
+        run: DEBUG_ISOLATION=1 infra/k8s/twin-isolation/check.sh
+      - name: Break production (bad release)
+        run: infra/chaos/inject.sh crashloop user-auth-service
+      - name: Install API with the twin extra
+        run: cd apps/api && pip install -e ".[twin]"
+      - name: Show Prometheus traffic seen by each cluster
+        run: |
+          sleep 30
+          for p in 9091 9092; do
+            curl -sG "http://127.0.0.1:$p/api/v1/query" \
+              --data-urlencode 'query=sum by (app) (rate(http_requests_total{namespace="production"}[2m]))' || true
+            echo
+          done
+      - name: Real dry-run in the twin
+        run: |
+          set -a && source infra/kind/twin.env && set +a
+          python infra/tests/e2e_dry_run.py
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          for c in kind-twyn-prod kind-twyn-twin; do
+            echo "== $c"; kubectl --context $c get pods -A -o wide; kubectl --context $c -n production get events --sort-by=.lastTimestamp | tail -30
+          done

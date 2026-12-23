@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import random
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_current_user
 from app.models.audit import AuditEntry, AuditEntityType
@@ -14,6 +13,7 @@ from app.models.auth import User
 from app.models.twin import DriftReport, DriftSource, TwinFidelitySnapshot, TwinStatus
 from app.core.events import event_bus
 from app.services.trust_scorer import compute_tfs
+from app.twin.provider import get_fidelity_source
 from app.db.store import store
 
 router = APIRouter(prefix="/twin", tags=["twin"])
@@ -73,11 +73,15 @@ async def resync_twin(
     now_iso = datetime.now(timezone.utc).isoformat()
     policy = store.get_policy()
 
-    # Create fresh high-fidelity snapshot post-resync
-    traffic = round(random.uniform(0.92, 0.98), 3)
-    config = round(random.uniform(0.97, 1.0), 3)
-    freshness = round(random.uniform(10.0, 30.0), 1)
-    stability = round(random.uniform(0.92, 0.99), 3)
+    # Refresh the twin from production, then measure how faithful it is now
+    source = get_fidelity_source()
+    try:
+        await source.resync()
+    except Exception as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"Twin resync failed: {e}")
+    inputs = await source.sample()
+    traffic, config = inputs.traffic_similarity, inputs.config_parity
+    freshness, stability = inputs.data_freshness_seconds, inputs.twin_stability
 
     if policy:
         new_tfs = compute_tfs(traffic, config, freshness, stability, policy.weights)

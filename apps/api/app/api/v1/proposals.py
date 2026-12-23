@@ -11,11 +11,12 @@ from app.api.deps import get_current_user
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User
 from app.models.decision import Verdict
-from app.models.dry_run import DryRunOutcome, DryRunResult
+from app.models.dry_run import DryRunResult
 from app.models.incident import IncidentStatus
 from app.models.promotion import Promotion, PromotionStatus
 from app.models.proposal import FixProposal
 from app.services.decision_gate import make_decision
+from app.twin.provider import get_dry_runner
 from app.core.events import event_bus
 from app.db.store import store
 
@@ -75,29 +76,8 @@ async def trigger_dry_run(
     latest_tfs_snap = store.get_latest_tfs()
     current_tfs = latest_tfs_snap.tfs if latest_tfs_snap else 0.85
 
-    # Determine simulated outcome based on twinnable flag and action payload
-    if not proposal.twinnable:
-        outcome = DryRunOutcome.INCONCLUSIVE
-        health_delta = {}
-    else:
-        outcome = DryRunOutcome.CONFIRMED_FIX
-        health_delta = {
-            "error_rate": -0.15,
-            "latency_p99_ms": -320.0,
-            "cpu_utilization": -0.25,
-            "restart_count": 0.0,
-        }
-
-    dry_run_id = f"dr-{uuid.uuid4().hex[:6]}"
-    dry_run = DryRunResult(
-        id=dry_run_id,
-        proposalId=proposal.id,
-        startedAt=now_iso,
-        completedAt=now_iso,
-        outcome=outcome,
-        healthDelta=health_delta,
-        tfsAtDecision=current_tfs,
-    )
+    # Apply the fix in the digital twin and measure what it did (fake or real, see app.twin)
+    dry_run = await get_dry_runner().run_dry_run(proposal, current_tfs)
     store.add_dry_run(dry_run)
 
     # Log dry run audit

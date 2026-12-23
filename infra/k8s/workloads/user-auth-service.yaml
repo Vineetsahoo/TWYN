@@ -1,0 +1,56 @@
+# Demo workload. podinfo stands in for the real service: it serves HTTP, exposes Prometheus
+# metrics and can be told to burn CPU or memory, which the chaos experiments use.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-auth-service-config
+  namespace: production
+data:
+  PODINFO_UI_MESSAGE: "user-auth-service"
+  LOG_LEVEL: "info"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-auth-service
+  namespace: production
+  labels: { app: user-auth-service }
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app: user-auth-service }
+  template:
+    metadata:
+      labels: { app: user-auth-service }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9898"
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/stefanprodan/podinfo:6.7.1
+          command: ["./podinfo", "--port=9898", "--level=info"]
+          envFrom:
+            - configMapRef: { name: user-auth-service-config }
+          ports:
+            - { name: http, containerPort: 9898 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 9898 }
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: 9898 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-auth-service
+  namespace: production
+spec:
+  selector: { app: user-auth-service }
+  ports:
+    - { name: http, port: 80, targetPort: 9898 }
