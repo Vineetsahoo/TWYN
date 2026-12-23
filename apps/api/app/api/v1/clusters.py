@@ -10,7 +10,7 @@ from typing import Awaitable, Callable, Optional, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.deps import get_current_user
+from app.api.deps import can_see_cluster, get_current_user
 from app.models.auth import User
 from app.models.cluster import ClusterEvent, ClusterInfo, DeploymentInfo, NodeInfo, PodInfo
 from app.twin.contracts import UnknownClusterError
@@ -21,7 +21,17 @@ router = APIRouter(prefix="/clusters", tags=["clusters"])
 T = TypeVar("T")
 
 
-async def _read(call: Callable[[], Awaitable[T]], cluster: str) -> T:
+async def _visible(user: User) -> list[ClusterInfo]:
+    """Clusters the user may see: their own, plus the twin of each."""
+    return [
+        c for c in await get_cluster_reader().list_clusters()
+        if can_see_cluster(user, c.name) or (c.twin_of and can_see_cluster(user, c.twin_of))
+    ]
+
+
+async def _read(call: Callable[[], Awaitable[T]], cluster: str, user: User) -> T:
+    if cluster not in {c.name for c in await _visible(user)}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Cluster {cluster} not found")
     try:
         return await call()
     except UnknownClusterError:
@@ -35,14 +45,14 @@ async def _read(call: Callable[[], Awaitable[T]], cluster: str) -> T:
 @router.get("", response_model=list[ClusterInfo])
 async def list_clusters(current_user: User = Depends(get_current_user)) -> list[ClusterInfo]:
     """The production cluster and its twin, and whether each is reachable."""
-    return await get_cluster_reader().list_clusters()
+    return await _visible(current_user)
 
 
 @router.get("/{cluster}/nodes", response_model=list[NodeInfo])
 async def list_nodes(
     cluster: str, current_user: User = Depends(get_current_user)
 ) -> list[NodeInfo]:
-    return await _read(lambda: get_cluster_reader().list_nodes(cluster), cluster)
+    return await _read(lambda: get_cluster_reader().list_nodes(cluster), cluster, current_user)
 
 
 @router.get("/{cluster}/deployments", response_model=list[DeploymentInfo])
@@ -51,7 +61,7 @@ async def list_deployments(
     namespace: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
 ) -> list[DeploymentInfo]:
-    return await _read(lambda: get_cluster_reader().list_deployments(cluster, namespace), cluster)
+    return await _read(lambda: get_cluster_reader().list_deployments(cluster, namespace), cluster, current_user)
 
 
 @router.get("/{cluster}/pods", response_model=list[PodInfo])
@@ -60,7 +70,7 @@ async def list_pods(
     namespace: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
 ) -> list[PodInfo]:
-    return await _read(lambda: get_cluster_reader().list_pods(cluster, namespace), cluster)
+    return await _read(lambda: get_cluster_reader().list_pods(cluster, namespace), cluster, current_user)
 
 
 @router.get("/{cluster}/events", response_model=list[ClusterEvent])
@@ -70,4 +80,4 @@ async def list_events(
     limit: int = Query(50, ge=1, le=500),
     current_user: User = Depends(get_current_user),
 ) -> list[ClusterEvent]:
-    return await _read(lambda: get_cluster_reader().list_events(cluster, namespace, limit), cluster)
+    return await _read(lambda: get_cluster_reader().list_events(cluster, namespace, limit), cluster, current_user)

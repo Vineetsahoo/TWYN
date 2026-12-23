@@ -9,7 +9,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_current_user, require_role
+from app.api.deps import get_current_user, permitted_clusters, require_role, visible_incident
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User, UserRole
 from app.models.incident import Incident, IncidentStatus, Severity, TriggerSource
@@ -52,6 +52,7 @@ async def list_incidents(
         cluster=cluster,
         page=page,
         page_size=pageSize,
+        clusters=permitted_clusters(current_user),
     )
     return PaginatedIncidents(items=items, total=total, page=page, pageSize=pageSize)
 
@@ -62,7 +63,7 @@ async def get_incident(
     current_user: User = Depends(get_current_user),
 ) -> Incident:
     """Full incident detail including diagnosis and linked proposal."""
-    incident = store.get_incident(incident_id)
+    incident = visible_incident(current_user, incident_id)
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -116,7 +117,7 @@ async def cancel_incident(
     current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.APPROVER)),
 ) -> Incident:
     """Abort an in-flight remediation. Requires admin or approver role."""
-    incident = store.get_incident(incident_id)
+    incident = visible_incident(current_user, incident_id)
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -143,7 +144,8 @@ async def cancel_incident(
 
     await event_bus.publish(
         "incident.updated",
-        {"incidentId": incident.id, "status": incident.status.value, "cancelledBy": current_user.id},
+        {"incidentId": incident.id, "status": incident.status.value, "cancelledBy": current_user.id,
+         "cluster": incident.cluster},
     )
 
     return incident

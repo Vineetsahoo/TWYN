@@ -26,6 +26,8 @@ from app.models.policy import Policy, PolicyVersion, PolicyWeights
 from app.models.promotion import Promotion, PromotionStatus
 from app.models.proposal import ActionType, FixProposal
 from app.models.twin import TwinFidelitySnapshot
+from app.core.config import settings
+from app.core.security import hash_password
 from app.db.store import store
 
 logger = logging.getLogger(__name__)
@@ -37,8 +39,11 @@ def _ts(minutes_ago: int) -> str:
 
 
 def seed_all() -> None:
-    """Populate the store with comprehensive demo data."""
+    """Replace everything in the store with the demo data (tests and local demos only)."""
+    if settings.ENV == "production":
+        raise RuntimeError("Refusing to reset the store when TWYN_ENV=production")
     logger.info("Seeding demo data...")
+    store.reset()
 
     _seed_users()
     _seed_policy()
@@ -46,17 +51,7 @@ def seed_all() -> None:
     _seed_incidents()
     _seed_audit_entries()
 
-    logger.info(
-        "Seeded: %d incidents, %d proposals, %d dry-runs, %d decisions, "
-        "%d promotions, %d audit entries, %d TFS snapshots",
-        len(store.incidents),
-        len(store.proposals),
-        len(store.dry_runs),
-        len(store.decisions),
-        len(store.promotions),
-        len(store.audit_entries),
-        len(store.tfs_history),
-    )
+    logger.info("Seeded: %s", store.counts())
 
 
 def _seed_users() -> None:
@@ -83,8 +78,22 @@ def _seed_users() -> None:
             clusters=["prod-eu-1", "prod-us-1"],
         ),
     ]
+    password_hash = hash_password(settings.DEMO_PASSWORD)
     for u in users:
-        store.users[u.id] = u
+        store.add_user(u, password_hash)
+
+
+def seed_if_empty() -> bool:
+    """Seed the demo data once, into an empty store. Returns True if it seeded."""
+    if not settings.SEED_DEMO:
+        return False
+    if store.count_users() > 0:
+        logger.info("Store already has data; not seeding.")
+        return False
+    if settings.ENV == "production":
+        raise RuntimeError("TWYN_SEED_DEMO must be off when TWYN_ENV=production")
+    seed_all()
+    return True
 
 
 def _seed_policy() -> None:

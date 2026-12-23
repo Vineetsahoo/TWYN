@@ -12,13 +12,17 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import check_production_settings, settings
+from app.core.events import event_bus
 from app.api import ws
 from app.api.v1.metrics import router as metrics_router
 from app.api.v1.router import api_router
 from app.api.ws import manager as ws_manager
-from app.db.seed import seed_all
+from app.db.seed import seed_if_empty
+from app.db.store import init_store
+from app.services import remediation
 from app.services.simulator import simulator
+from app.services.sla_worker import sla_worker
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -32,14 +36,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application startup and shutdown orchestration."""
     logger.info("Initializing Twyn Control Plane...")
 
-    # 1. Seed demo data into store
-    seed_all()
+    check_production_settings()
 
-    # 2. Start WebSocket manager listening to event bus
+    # 1. Storage (Postgres when TWYN_DATABASE_URL is set) and demo data in an empty store
+    init_store()
+    seed_if_empty()
+
+    # 2. Event bus (Redis when TWYN_REDIS_URL is set) and the WebSocket fan-out
+    await event_bus.start()
     await ws_manager.start()
 
-    # 3. Start background incident lifecycle simulator
-    simulator.start()
+    # 3. Background workers
+    if settings.RUN_SIMULATOR:
+        simulator.start()
+    if settings.RUN_SLA_WORKER:
+        sla_worker.start()
 
     logger.info("Twyn Control Plane is operational and listening.")
     yield
@@ -47,7 +58,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Teardown
     logger.info("Shutting down Twyn Control Plane...")
     simulator.stop()
+    sla_worker.stop()
+    await remediation.wait_for_jobs()
     ws_manager.stop()
+    await event_bus.stop()
     logger.info("Shutdown complete.")
 
 

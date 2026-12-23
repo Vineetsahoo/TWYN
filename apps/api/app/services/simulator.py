@@ -98,7 +98,7 @@ class LifecycleSimulator:
 
     async def _advance_diagnosing_incidents(self, timestamp: str) -> None:
         """Find an incident in diagnosing or dry_running and progress it."""
-        diagnosing = [i for i in store.incidents.values() if i.status == IncidentStatus.DIAGNOSING]
+        diagnosing = [i for i in store.all_incidents() if i.status == IncidentStatus.DIAGNOSING]
         if diagnosing:
             inc = diagnosing[0]
             # Provide diagnosis and proposal

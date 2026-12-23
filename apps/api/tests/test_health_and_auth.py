@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.core.config import settings
 from tests.utils import client
 
 
@@ -17,7 +18,7 @@ def test_health_probes():
 
 def test_auth_flow():
     # Login admin
-    res = client.post("/api/v1/auth/login", json={"username": "admin", "password": "any"})
+    res = client.post("/api/v1/auth/login", json={"username": "admin", "password": settings.DEMO_PASSWORD})
     assert res.status_code == 200
     data = res.json()
     assert "accessToken" in data
@@ -32,3 +33,7 @@ def test_auth_flow():
     # Invalid user login
     fail_res = client.post("/api/v1/auth/login", json={"username": "nonexistent", "password": "123"})
     assert fail_res.status_code == 401
+
+    # Wrong password for a real user
+    wrong = client.post("/api/v1/auth/login", json={"username": "admin", "password": "nope"})
+    assert wrong.status_code == 401

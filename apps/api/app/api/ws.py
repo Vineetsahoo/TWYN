@@ -1,63 +1,84 @@
-"""WebSocket real-time event streaming gateway — PRD §7.10."""
+"""WebSocket live feed — PRD §7.10.
+
+Connect to ``/ws/live?token=<access token>``. Without a valid, unrevoked token the socket
+is closed with code 4401. Each client only receives events about clusters it may see, and
+its socket is closed when that session logs out (on any replica, through the event bus).
+"""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-from typing import Any
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.api.deps import get_ws_user
+from app.api.deps import can_see_cluster, cluster_of_event, user_from_token
 from app.core.events import event_bus
+from app.core.security import token_id
+from app.models.auth import User
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["websocket"])
 
+UNAUTHORIZED = 4401
+SESSION_REVOKED = "session.revoked"  # internal: never forwarded to clients
+
+
+@dataclass(eq=False)
+class Client:
+    socket: WebSocket
+    user: User
+    jti: Optional[str]
+
 
 class ConnectionManager:
-    """Tracks active WebSocket connections and handles broadcasting."""
-
     def __init__(self) -> None:
-        self.active_connections: list[WebSocket] = []
+        self.clients: list[Client] = []
         self._unsubscribe: Any = None
 
+    @property
+    def active_connections(self) -> list[WebSocket]:
+        return [c.socket for c in self.clients]
+
     async def start(self) -> None:
-        """Subscribe to internal event bus."""
         self._unsubscribe = event_bus.subscribe(self.broadcast)
 
     def stop(self) -> None:
         if self._unsubscribe:
             self._unsubscribe()
+            self._unsubscribe = None
 
-    async def connect(self, websocket: WebSocket) -> None:
-        await websocket.accept()
-        self.active_connections.append(websocket)
-        logger.info("WebSocket connected. Active clients: %d", len(self.active_connections))
+    def add(self, client: Client) -> None:
+        self.clients.append(client)
+        logger.info("WebSocket connected (%s). Active: %d", client.user.username, len(self.clients))
 
-    def disconnect(self, websocket: WebSocket) -> None:
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-            logger.info("WebSocket disconnected. Active clients: %d", len(self.active_connections))
+    def disconnect(self, socket: WebSocket) -> None:
+        self.clients = [c for c in self.clients if c.socket is not socket]
 
     async def broadcast(self, event_type: str, payload: dict[str, Any]) -> None:
-        """Broadcast event packet to all active clients."""
-        if not self.active_connections:
+        if event_type == SESSION_REVOKED:
+            for c in [c for c in self.clients if c.jti and c.jti == payload.get("jti")]:
+                self.disconnect(c.socket)
+                try:
+                    await c.socket.close(code=UNAUTHORIZED, reason="Session ended")
+                except Exception:
+                    pass
             return
-
+        if not self.clients:
+            return
+        cluster = cluster_of_event(payload)
         message = {"type": event_type, "payload": payload}
-        dead_conns: list[WebSocket] = []
-
-        for connection in self.active_connections:
+        for c in list(self.clients):
+            if cluster is not None and not can_see_cluster(c.user, cluster):
+                continue
             try:
-                await connection.send_json(message)
+                await c.socket.send_json(message)
             except Exception:
-                dead_conns.append(connection)
-
-        for conn in dead_conns:
-            self.disconnect(conn)
+                self.disconnect(c.socket)
 
 
 manager = ConnectionManager()
@@ -65,35 +86,38 @@ manager = ConnectionManager()
 
 @router.websocket("/ws/live")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    """Authenticated real-time event bus endpoint for the frontend dashboard."""
-    # Token can be passed via ?token=... query param
-    user = await get_ws_user(websocket)
-    # For local scaffold/demo, if token is missing we allow anonymous viewer connection
-    user_name = user.username if user else "anonymous"
-
-    await manager.connect(websocket)
+    token = websocket.query_params.get("token") or ""
+    await websocket.accept()
     try:
-        # Send initial handshake / welcome packet
-        await websocket.send_json({
-            "type": "connection.established",
-            "payload": {
-                "message": f"Connected to Twyn real-time telemetry stream as {user_name}",
-                "timestamp": asyncio.get_event_loop().time(),
-            },
-        })
+        user = user_from_token(token)
+        jti, _ = token_id(token)
+    except Exception:
+        await websocket.close(code=UNAUTHORIZED, reason="Sign in required")
+        return
 
-        # Keep alive and listen for client pings or client actions
+    client = Client(websocket, user, jti)
+    manager.add(client)
+    try:
+        await websocket.send_json(
+            {
+                "type": "connection.established",
+                "payload": {
+                    "message": f"Connected to Twyn real-time telemetry stream as {user.username}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "bus": event_bus.backend,
+                },
+            }
+        )
         while True:
             data = await websocket.receive_text()
             try:
-                msg = json.loads(data)
-                if msg.get("type") == "ping":
+                if json.loads(data).get("type") == "ping":
                     await websocket.send_json({"type": "pong", "payload": {}})
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, AttributeError):
                 pass
-
     except WebSocketDisconnect:
-        manager.disconnect(websocket)
+        pass
     except Exception as e:
         logger.warning("WebSocket error: %s", e)
+    finally:
         manager.disconnect(websocket)
