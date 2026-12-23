@@ -73,7 +73,7 @@ Prometheus is wired, an error rate under 2%.
 [`k8s/twin-isolation/network-policies.yaml`](k8s/twin-isolation/network-policies.yaml) is
 applied to the twin only: default deny in and out, then allow cluster DNS, traffic between twin
 workloads, and scraping and replay traffic in. `check.sh` confirms that in-twin calls work and
-that the internet, a production pod, the production API server and the cloud metadata address
+that the internet (by IP and by name), the production API server and NodePorts, and the cloud metadata address
 are all unreachable.
 
 ## Not done yet

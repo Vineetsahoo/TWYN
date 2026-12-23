@@ -10,26 +10,33 @@ PROD=${2:-kind-twyn-prod}
 NS=production
 IMAGE=${CHECK_IMAGE:-busybox:1.36}
 
-# A production pod IP is the most direct "production database" stand-in we have locally.
-PROD_IP=$(kubectl --context "$PROD" -n "$NS" get pods -o jsonpath='{.items[0].status.podIP}')
+# Production's nodes are reachable on the shared Docker network, so its API server and
+# NodePorts stand in for "a production database" locally.
 PROD_NODE_IP=$(kubectl --context "$PROD" get nodes -o jsonpath='{.items[0].status.addresses[0].address}')
 
-probe() {  # probe <name> <url>  -> prints "open" or "blocked"
+probe() {  # probe <name> <host> <port>  -> prints "open" or "blocked" (plain TCP connect)
   kubectl --context "$TWIN" -n "$NS" run "iso-$1-$RANDOM" --rm -i --restart=Never --quiet \
     --image="$IMAGE" --image-pull-policy=IfNotPresent --labels=twyn.dev/probe=true -- \
-    sh -c "wget -q -T 4 -O /dev/null '$2' && echo open || echo blocked" 2>/dev/null | tail -n1
+    sh -c "nc -z -w 4 '$2' '$3' && echo open || echo blocked" 2>/dev/null | tail -n1
 }
 
 fail=0
-expect() {  # expect <open|blocked> <name> <url>
-  got=$(probe "$2" "$3")
-  if [[ "$got" == "$1" ]]; then echo "ok    $2: $got"; else echo "FAIL  $2: expected $1, got ${got:-nothing}"; fail=1; fi
+expect() {  # expect <open|blocked> <name> <host> <port>
+  got=$(probe "$2" "$3" "$4")
+  if [[ "$got" == "$1" ]]; then echo "ok    $2 ($3:$4): $got"; else echo "FAIL  $2 ($3:$4): expected $1, got ${got:-nothing}"; fail=1; fi
 }
 
-expect open    in-twin-service   "http://order-gateway.$NS.svc.cluster.local/healthz"
-expect blocked internet          "http://example.com"
-expect blocked prod-pod          "http://$PROD_IP:9898/healthz"
-expect blocked prod-node         "https://$PROD_NODE_IP:6443/healthz"
-expect blocked cloud-metadata    "http://169.254.169.254/latest/meta-data/"
+kubectl --context "$TWIN" -n "$NS" get networkpolicy
+
+expect open    in-twin-service   "order-gateway.$NS.svc.cluster.local" 80
+expect blocked internet-ip       1.1.1.1 80
+expect blocked internet-dns      example.com 443
+expect blocked prod-apiserver    "$PROD_NODE_IP" 6443
+expect blocked prod-nodeport     "$PROD_NODE_IP" 30090
+expect blocked cloud-metadata    169.254.169.254 80
+
+if [[ $fail != 0 && -n "${DEBUG_ISOLATION:-}" ]]; then
+  kubectl --context "$TWIN" -n kube-system logs -l app=kindnet --tail=40 || true
+fi
 
 exit $fail

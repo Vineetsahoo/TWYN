@@ -68,7 +68,7 @@ jobs:
       - name: Bring up production and twin clusters
         run: infra/kind/up.sh
       - name: Check the twin is isolated
-        run: infra/k8s/twin-isolation/check.sh
+        run: DEBUG_ISOLATION=1 infra/k8s/twin-isolation/check.sh
       - name: Break production (bad release)
         run: infra/chaos/inject.sh crashloop user-auth-service
       - name: Install API with the twin extra
