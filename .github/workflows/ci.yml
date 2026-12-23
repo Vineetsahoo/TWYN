@@ -15,8 +15,9 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: twyn
-          POSTGRES_PASSWORD: twyn
           POSTGRES_DB: twyn_test
+          # Throwaway database on the runner: no password needed
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U twyn" --health-interval 2s --health-timeout 3s --health-retries 20
@@ -39,7 +40,7 @@ jobs:
           pytest -v tests/
       - name: Run Pytest (Postgres and Redis)
         env:
-          TWYN_TEST_DATABASE_URL: postgresql://twyn:twyn@localhost:5432/twyn_test
+          TWYN_TEST_DATABASE_URL: postgresql://twyn@localhost:5432/twyn_test
           TWYN_TEST_REDIS_URL: redis://localhost:6379/0
         run: |
           cd apps/api

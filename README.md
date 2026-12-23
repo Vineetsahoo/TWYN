@@ -130,7 +130,7 @@ clusters, run `infra/kind/up.sh` and see [`infra/README.md`](infra/README.md).
 ```bash
 cd apps/api && pip install -e ".[dev]" && pytest
 # the same suite on Postgres and Redis
-TWYN_TEST_DATABASE_URL=postgresql://twyn:twyn@localhost:5432/twyn_test TWYN_TEST_REDIS_URL=redis://localhost:6379/0 pytest
+TWYN_TEST_DATABASE_URL=postgresql://twyn@localhost:5432/twyn_test TWYN_TEST_REDIS_URL=redis://localhost:6379/0 pytest
 cd apps/web && npm run typecheck && npm run e2e   # Playwright: starts the API and the dashboard itself
 ```
 

@@ -1,7 +1,7 @@
 """Reset the store to the demo seed before every test.
 
 The suite runs on the in-memory store by default. Set ``TWYN_TEST_DATABASE_URL`` (for
-example ``postgresql://twyn:twyn@localhost:5432/twyn_test``) to run it on a real database;
+example ``postgresql://twyn@localhost:5432/twyn_test``) to run it on a real database;
 CI does both.
 """
 

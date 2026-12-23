@@ -11,7 +11,7 @@ services:
       - TWYN_ENV=development
       - TWYN_SECRET_KEY=${TWYN_SECRET_KEY:-twyn-dev-secret-key-change-in-prod}
       - TWYN_CORS_ORIGINS=http://localhost:5173
-      - TWYN_DATABASE_URL=postgresql://twyn:twyn@postgres:5432/twyn
+      - TWYN_DATABASE_URL=postgresql://twyn@postgres:5432/twyn
       - TWYN_REDIS_URL=redis://redis:6379/0
       - TWYN_PAGER_WEBHOOK_URL=${TWYN_PAGER_WEBHOOK_URL:-}
     volumes:
@@ -43,10 +43,12 @@ services:
     image: postgres:16-alpine
     environment:
       - POSTGRES_USER=twyn
-      - POSTGRES_PASSWORD=twyn
       - POSTGRES_DB=twyn
+      # Local development only: no password, and the port is bound to this machine.
+      # Use a real password (from a secret store) anywhere else.
+      - POSTGRES_HOST_AUTH_METHOD=trust
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
