@@ -55,6 +55,13 @@ def test_websocket_requires_a_token():
             assert e.value.code == 4401
 
 
+def test_websocket_token_as_subprotocol():
+    token = get_token("viewer")
+    with client.websocket_connect("/ws/live", subprotocols=["twyn.bearer", token]) as ws:
+        assert ws.accepted_subprotocol == "twyn.bearer"
+        assert ws.receive_json()["type"] == "connection.established"
+
+
 def test_websocket_closes_on_logout():
     from fastapi.testclient import TestClient
 

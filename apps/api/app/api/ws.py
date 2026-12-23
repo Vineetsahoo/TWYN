@@ -1,6 +1,8 @@
 """WebSocket live feed — PRD §7.10.
 
-Connect to ``/ws/live?token=<access token>``. Without a valid, unrevoked token the socket
+Connect to ``/ws/live`` with the access token as a subprotocol pair,
+``new WebSocket(url, ["twyn.bearer", token])``, which keeps it out of URLs and access logs.
+``?token=<access token>`` also works for simple clients. Without a valid, unrevoked token the socket
 is closed with code 4401. Each client only receives events about clusters it may see, and
 its socket is closed when that session logs out (on any replica, through the event bus).
 """
@@ -25,6 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["websocket"])
 
 UNAUTHORIZED = 4401
+BEARER_PROTOCOL = "twyn.bearer"
 SESSION_REVOKED = "session.revoked"  # internal: never forwarded to clients
 
 
@@ -86,8 +89,13 @@ manager = ConnectionManager()
 
 @router.websocket("/ws/live")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    token = websocket.query_params.get("token") or ""
-    await websocket.accept()
+    offered = [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",")]
+    if BEARER_PROTOCOL in offered and offered.index(BEARER_PROTOCOL) + 1 < len(offered):
+        token = offered[offered.index(BEARER_PROTOCOL) + 1]
+        await websocket.accept(subprotocol=BEARER_PROTOCOL)
+    else:
+        token = websocket.query_params.get("token") or ""
+        await websocket.accept()
     try:
         user = user_from_token(token)
         jti, _ = token_id(token)

@@ -33,3 +33,7 @@ Thumbs.db
 # ─── Logs ───
 *.log
 logs/
+
+# ─── Playwright ───
+test-results/
+playwright-report/

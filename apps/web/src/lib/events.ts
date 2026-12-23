@@ -17,6 +17,12 @@ export function describeEvent(e: WebSocketEvent): { tone: Tone; text: string } {
       const tone: Tone = p.verdict === "auto_promoted" ? "ok" : p.verdict === "rejected" ? "crit" : "warn";
       return { tone, text: `${p.id} ${String(p.verdict).replace(/_/g, " ")} · TFS ${f2(p.tfsAtDecision)}` };
     }
+    case "dry_run.completed": {
+      const tone: Tone = p.outcome === "confirmed_fix" ? "ok" : p.outcome === "made_worse" ? "crit" : "warn";
+      return { tone, text: `${p.proposalId} dry-run: ${String(p.outcome).replace(/_/g, " ")}` };
+    }
+    case "escalation.sla_breached":
+      return { tone: "crit", text: `${p.decisionId} past its SLA · on-call ${p.paged ? "paged" : "page failed"}` };
     case "escalation.created":
       return { tone: "warn", text: `${p.incidentId ?? p.decisionId ?? ""} escalated: needs a human` };
     case "promotion.applied":

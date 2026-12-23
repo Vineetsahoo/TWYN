@@ -268,7 +268,7 @@ export function LoginPage() {
               )}
             </div>
           </form>
-          <p className="text-[13px] text-fg-3">Demo users: admin, approver and viewer. Any password works until SSO is set up.</p>
+          <p className="text-[13px] text-fg-3">Demo users: admin, approver and viewer, with the demo password (TWYN_DEMO_PASSWORD, prefilled).</p>
         </div>
       </div>
     </div>

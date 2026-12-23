@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Lock, Server, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,21 +12,8 @@ import { useIncidents, useTwinStatus } from "@/lib/queries";
 import { can, useAuth } from "@/lib/stores/auth";
 import type { Tone } from "@/lib/types";
 import { cn, f2 } from "@/lib/utils";
-import {
-  buildPods,
-  CLUSTER_NAME,
-  CONFIG_DRIFT,
-  type ConsoleLine,
-  DEPLOYMENTS,
-  type Env,
-  NODES,
-  type Pod,
-  podEvents,
-  podLogs,
-  podYaml,
-  QUICK_COMMANDS,
-  runCommand,
-} from "./data";
+import { type ClusterSnapshot, type ConsoleLine, type Env, type Pod, podEvents, podLogs, podYaml, QUICK_COMMANDS, runCommand } from "./data";
+import { useClusterSnapshot } from "./useClusterSnapshot";
 
 const podFill: Record<Tone, string> = {
   ok: "bg-raised border-line-2",
@@ -45,11 +32,26 @@ const lineTone: Record<ConsoleLine["tone"], string> = {
   info: "text-[#5eb1ff]",
 };
 
-function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) => void; focus: boolean; initial?: string }) {
+function Console({
+  snap,
+  names,
+  setEnv,
+  focus,
+  initial,
+}: {
+  snap: ClusterSnapshot;
+  names: Record<Env, string>;
+  setEnv: (e: Env) => void;
+  focus: boolean;
+  initial?: string;
+}) {
   const { data: incidents } = useIncidents();
   const { data: twin } = useTwinStatus();
   const [lines, setLines] = useState<ConsoleLine[]>([
-    { tone: "dim", text: "Twyn cluster console · read-only · preview data\nType help for commands. The cluster only changes through a fix proposal and the gate." },
+    {
+      tone: "dim",
+      text: `Twyn cluster console · read-only · ${snap.live ? "live cluster API" : "preview data"}\nType help for commands. The cluster only changes through a fix proposal and the gate.`,
+    },
   ]);
   const [value, setValue] = useState("");
   const [history, setHistory] = useState<string[]>([]);
@@ -62,9 +64,9 @@ function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) =
     if (!cmd.trim()) return;
     setHistory((h) => [cmd, ...h].slice(0, 50));
     setHi(-1);
-    const res = runCommand(cmd, { env, incidents: incidents?.items ?? [], dataLagSeconds: twin?.components.dataFreshnessSeconds });
+    const res = runCommand(cmd, { snap, names, incidents: incidents?.items ?? [], dataLagSeconds: twin?.components.dataFreshnessSeconds });
     if (res.clear) return setLines([]);
-    setLines((ls) => [...ls, { tone: "cmd" as const, text: `${CLUSTER_NAME[env]} › ${cmd}` }, ...res.lines].slice(-300));
+    setLines((ls) => [...ls, { tone: "cmd" as const, text: `${snap.name} › ${cmd}` }, ...res.lines].slice(-300));
     if (res.switchTo) setEnv(res.switchTo);
   };
 
@@ -97,8 +99,8 @@ function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) =
       const parts = value.split(" ");
       const last = parts.pop();
       if (!last) return;
-      const names = [...DEPLOYMENTS.map((d) => d.name), ...buildPods(env, incidents?.items ?? []).map((p) => p.name), "pods", "deploy", "nodes", "twin", "production", "prod"];
-      const m = names.find((n) => n.startsWith(last));
+      const words = [...snap.deployments.map((d) => d.name), ...snap.pods.map((p) => p.name), "pods", "deploy", "nodes", "twin", "production", "prod"];
+      const m = words.find((n) => n.startsWith(last));
       if (m) {
         setValue([...parts, m].join(" "));
         e.preventDefault();
@@ -111,7 +113,7 @@ function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) =
       <div className="flex min-h-12 items-center gap-2.5 border-b border-term-line px-4">
         <Terminal className="size-4" />
         <h3 className="text-sm font-semibold">Console</h3>
-        <span className="ml-auto font-mono text-[12.5px] text-term-dim">read-only · k8s-tools MCP (preview)</span>
+        <span className="ml-auto font-mono text-[12.5px] text-term-dim">read-only · {snap.live ? "cluster API" : "preview data"}</span>
       </div>
       <div ref={out} className="h-80 overflow-auto px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre" aria-live="polite">
         {lines.map((l, i) => (
@@ -128,7 +130,7 @@ function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) =
           setValue("");
         }}
       >
-        <span className="font-mono text-[13px] whitespace-nowrap text-term-dim">admin@{CLUSTER_NAME[env]} ›</span>
+        <span className="font-mono text-[13px] whitespace-nowrap text-term-dim">admin@{snap.name} ›</span>
         <input
           ref={input}
           value={value}
@@ -156,7 +158,7 @@ function Console({ env, setEnv, focus, initial }: { env: Env; setEnv: (e: Env) =
   );
 }
 
-function PodInspector({ pod }: { pod: Pod | undefined }) {
+function PodInspector({ pod, snap }: { pod: Pod | undefined; snap: ClusterSnapshot }) {
   if (!pod)
     return (
       <Panel>
@@ -178,7 +180,7 @@ function PodInspector({ pod }: { pod: Pod | undefined }) {
               ["Node", pod.node],
               ["Image", `${pod.deployment}:${pod.image}`],
               ["Restarts", pod.restarts],
-              ["CPU / mem", `${pod.cpu}% / ${pod.mem}%`],
+              ["CPU / mem", pod.cpu == null ? "not reported" : `${pod.cpu}% / ${pod.mem}%`],
             ] as const
           ).map(([k, v]) => (
             <div key={k} className="contents">
@@ -200,7 +202,7 @@ function PodInspector({ pod }: { pod: Pod | undefined }) {
           <TabsTrigger value="yaml">YAML</TabsTrigger>
         </TabsList>
         <TabsContent value="events" className="p-4">
-          {podEvents(pod).map(([t, r, m], i) => (
+          {podEvents(pod, snap).map(([t, r, m], i) => (
             <div key={i} className="grid grid-cols-[70px_120px_minmax(0,1fr)] gap-2.5 border-b border-line py-1.5 text-[13px] last:border-b-0">
               <span className={t === "Warning" ? "text-warn" : "text-fg-3"}>{t}</span>
               <span className="font-mono">{r}</span>
@@ -210,7 +212,7 @@ function PodInspector({ pod }: { pod: Pod | undefined }) {
         </TabsContent>
         {(["logs", "yaml"] as const).map((k) => (
           <TabsContent key={k} value={k} className="p-4">
-            <pre className="max-h-60 overflow-auto rounded-md border border-line bg-raised px-3.5 py-3 text-[12.5px] leading-relaxed">{k === "logs" ? podLogs(pod).join("\n") : podYaml(pod)}</pre>
+            <pre className="max-h-60 overflow-auto rounded-md border border-line bg-raised px-3.5 py-3 text-[12.5px] leading-relaxed">{k === "logs" ? podLogs(pod, snap.live).join("\n") : podYaml(pod)}</pre>
           </TabsContent>
         ))}
       </Tabs>
@@ -227,18 +229,20 @@ export function ClusterPage() {
   const [ns, setNs] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
 
-  const pods = useMemo(() => buildPods(env, incidents?.items ?? []), [env, incidents]);
+  const { snap, names } = useClusterSnapshot(env);
+  const pods = snap.pods;
 
   // Deep links from the command palette and incident pages: ?deploy=, ?env=, ?cmd=, ?focus=console
+  const dep = params.get("deploy");
   useEffect(() => {
-    const dep = params.get("deploy");
-    if (dep && incidents) {
-      const dp = buildPods("prod", incidents.items).filter((p) => p.deployment === dep);
-      setEnv("prod");
-      setSelected((dp.find((p) => p.tone !== "ok") ?? dp[0])?.name ?? null);
-    }
+    if (dep) setEnv("prod");
     if (params.get("env") === "twin") setEnv("twin");
-  }, [params, incidents]);
+  }, [params, dep]);
+  useEffect(() => {
+    if (!dep || env !== "prod" || selected) return;
+    const dp = pods.filter((p) => p.deployment === dep);
+    if (dp.length) setSelected((dp.find((p) => p.tone !== "ok") ?? dp[0]).name);
+  }, [dep, env, pods, selected]);
 
   if (!can.admin(user))
     return (
@@ -252,7 +256,8 @@ export function ClusterPage() {
   const selectedPod = pods.find((p) => p.name === selected);
   const unhealthy = pods.filter((p) => p.tone === "crit" || p.tone === "warn");
   const count = (t: Tone) => pods.filter((p) => p.tone === t).length;
-  const namespaces = [...new Set(DEPLOYMENTS.map((d) => d.namespace))];
+  const namespaces = [...new Set(snap.deployments.map((d) => d.namespace))];
+  const nodesReady = snap.nodes.filter((n) => n.ready).length;
   const dryRun = incidents?.items.find((i) => i.status === "dry_running");
   const switchEnv = (e: Env) => {
     setEnv(e);
@@ -270,7 +275,7 @@ export function ClusterPage() {
             <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line" role="group" aria-label="Cluster">
               {(["prod", "twin"] as Env[]).map((e) => (
                 <button key={e} aria-pressed={env === e} onClick={() => switchEnv(e)} className={cn("px-4 py-2 text-[13px] text-fg-2 [&+&]:border-l [&+&]:border-line", env === e && "bg-accent text-accent-fg")}>
-                  {e === "prod" ? "Production" : "Twin"} <span className="font-mono opacity-70">{CLUSTER_NAME[e]}</span>
+                  {e === "prod" ? "Production" : "Twin"} <span className="font-mono opacity-70">{names[e]}</span>
                 </button>
               ))}
             </div>
@@ -285,9 +290,14 @@ export function ClusterPage() {
           </>
         }
       />
-      <div className="mb-3.5 rounded-md border border-line bg-raised px-4 py-2.5 text-[13px] text-fg-2">
-        Preview: the cluster API isn't connected yet, so deployments and nodes are a fixed inventory. Pod health follows the live incidents.
-      </div>
+      {!snap.live && (
+        <div className="mb-3.5 rounded-md border border-line bg-raised px-4 py-2.5 text-[13px] text-fg-2">
+          Preview: the cluster API can't be reached, so deployments and nodes are a fixed inventory. Pod health follows the live incidents.
+        </div>
+      )}
+      {snap.live && !snap.reachable && (
+        <div className="mb-3.5 rounded-md border border-crit/40 bg-crit/8 px-4 py-2.5 text-[13px]">{snap.name} is not reachable right now; showing what it last reported.</div>
+      )}
       {dryRun && (
         <div className="mb-3.5 flex flex-wrap items-center gap-3 rounded-lg border border-info/35 bg-info/8 px-4 py-3">
           <Dot tone="info" pulse />
@@ -306,8 +316,8 @@ export function ClusterPage() {
         </div>
       )}
       <div className="grid grid-cols-4 gap-3.5 max-[1100px]:grid-cols-2">
-        <Kpi label="Nodes ready" value={`${NODES[env].length}/${NODES[env].length}`} detail={env === "prod" ? "eu-west-1" : "isolated · no egress"} />
-        <Kpi label="Pods running" value={`${pods.length - count("crit")}/${pods.length}`} detail={`${DEPLOYMENTS.length} deployments`} />
+        <Kpi label="Nodes ready" value={`${nodesReady}/${snap.nodes.length}`} detail={env === "prod" ? snap.name : "isolated · no egress"} />
+        <Kpi label="Pods running" value={`${pods.length - count("crit")}/${pods.length}`} detail={`${snap.deployments.length} deployments`} />
         <Kpi label="Unhealthy pods" value={unhealthy.length} valueClass={unhealthy.length ? "text-crit" : undefined} detail={`${count("crit")} crashing · ${count("warn")} degraded`} />
         <Kpi label={env === "prod" ? "Twin parity" : "Drift from prod"} value={f2(twin?.components.configParity)} detail={`config · ${Math.round(twin?.components.dataFreshnessSeconds ?? 0)}s data lag`} />
       </div>
@@ -322,23 +332,24 @@ export function ClusterPage() {
             </span>
           </PanelHeader>
           <PanelBody className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
-            {NODES[env].map((n) => {
+            {snap.nodes.map(({ name: n, ready }) => {
               const np = pods.filter((p) => p.node === n);
-              const cpu = Math.min(96, Math.round(np.reduce((s, p) => s + p.cpu, 0) / np.length + 8));
-              const mem = Math.round(np.reduce((s, p) => s + p.mem, 0) / np.length + 15);
+              const measured = np.filter((p) => p.cpu != null);
+              const avg = (k: "cpu" | "mem") => measured.reduce((s, p) => s + (p[k] ?? 0), 0) / Math.max(1, measured.length);
+              const usage = measured.length
+                ? ([
+                    ["CPU", Math.min(96, Math.round(avg("cpu") + 8))],
+                    ["Mem", Math.round(avg("mem") + 15)],
+                  ] as const)
+                : [];
               return (
                 <div key={n} className="rounded-lg border border-line p-3">
                   <div className="flex items-center gap-2 font-mono text-[13px] font-medium">
                     <Server className="size-4" />
                     {n}
-                    <Chip tone="ok" className="ml-auto">Ready</Chip>
+                    <Chip tone={ready ? "ok" : "crit"} className="ml-auto">{ready ? "Ready" : "NotReady"}</Chip>
                   </div>
-                  {(
-                    [
-                      ["CPU", cpu],
-                      ["Mem", mem],
-                    ] as const
-                  ).map(([k, v]) => (
+                  {usage.map(([k, v]) => (
                     <div key={k} className="mt-2 grid grid-cols-[34px_minmax(0,1fr)_40px] items-center gap-2 text-[12.5px] text-fg-3">
                       <span>{k}</span>
                       <div className="h-[5px] overflow-hidden rounded-full bg-raised">
@@ -371,7 +382,7 @@ export function ClusterPage() {
           </PanelBody>
         </Panel>
         <div className="flex flex-col gap-3.5">
-          <PodInspector pod={selectedPod} />
+          <PodInspector pod={selectedPod} snap={snap} />
           {!selectedPod && unhealthy[0] && (
             <Button onClick={() => setSelected(unhealthy[0].name)}>Jump to the first unhealthy pod</Button>
           )}
@@ -391,17 +402,17 @@ export function ClusterPage() {
               </tr>
             </thead>
             <tbody>
-              {DEPLOYMENTS.filter((d) => ns === "all" || d.namespace === ns).map((d) => {
+              {snap.deployments.filter((d) => ns === "all" || d.namespace === ns).map((d) => {
                 const dp = pods.filter((p) => p.deployment === d.name);
                 const ready = dp.filter((p) => p.tone !== "crit").length;
                 const inc = dp[0]?.incident;
                 return (
-                  <tr key={d.name} className="cursor-pointer hover:bg-raised" onClick={() => setSelected((dp.find((p) => p.tone !== "ok") ?? dp[0]).name)}>
+                  <tr key={`${d.namespace}/${d.name}`} className="cursor-pointer hover:bg-raised" onClick={() => dp.length && setSelected((dp.find((p) => p.tone !== "ok") ?? dp[0]).name)}>
                     <td className="border-b border-line px-4 py-2.5 font-medium">{d.name}</td>
                     <td className="border-b border-line px-4 py-2.5 text-fg-3">{d.namespace}</td>
                     <td className={cn("border-b border-line px-4 py-2.5 font-mono", ready < d.replicas && "text-crit")}>{ready}/{d.replicas}</td>
                     <td className="border-b border-line px-4 py-2.5 font-mono text-fg-2">{d.image}</td>
-                    <td className="border-b border-line px-4 py-2.5">{CONFIG_DRIFT[d.name] ? <Chip tone="warn">1 config key differs</Chip> : <span className="text-fg-3">in sync</span>}</td>
+                    <td className="border-b border-line px-4 py-2.5">{snap.drift[d.name] ? <Chip tone="warn">{snap.drift[d.name]}</Chip> : <span className="text-fg-3">in sync</span>}</td>
                     <td className="border-b border-line px-4 py-2.5">
                       {inc && (
                         <Link to={`/incidents/${inc.id}`} className="font-mono underline" onClick={(e) => e.stopPropagation()}>
@@ -417,10 +428,12 @@ export function ClusterPage() {
         </div>
       </Panel>
       <Console
-        env={env}
+        key={snap.live ? "live" : "preview"}
+        snap={snap}
+        names={names}
         setEnv={(e) => {
           switchEnv(e);
-          toast(`Switched to ${CLUSTER_NAME[e]}`);
+          toast(`Switched to ${names[e]}`);
         }}
         focus={params.get("focus") === "console"}
         initial={params.get("cmd") ?? undefined}
