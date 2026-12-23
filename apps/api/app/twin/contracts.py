@@ -42,12 +42,16 @@ class HealthSnapshot:
     restart_count: int
     error_rate: Optional[float] = None  # 0..1, from Prometheus when available
     latency_p99_ms: Optional[float] = None
+    # Live pods, when known. A bad release under a rolling update keeps the old pods ready next
+    # to a crashing new one, so readiness is measured against every pod, not just the target.
+    pod_count: Optional[int] = None
 
     @property
     def ready_ratio(self) -> float:
-        if self.desired_replicas <= 0:
+        expected = max(self.desired_replicas, self.pod_count or 0)
+        if expected <= 0:
             return 0.0
-        return min(1.0, self.ready_replicas / self.desired_replicas)
+        return min(1.0, self.ready_replicas / expected)
 
 
 class DryRunner(Protocol):

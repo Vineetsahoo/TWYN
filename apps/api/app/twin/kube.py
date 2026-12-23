@@ -325,7 +325,9 @@ class KubeDryRunner:
             fmt = {"deployment": name, "namespace": ns}
             err = await self.prom.scalar(self.s.error_rate_query, fmt)
             lat = await self.prom.scalar(self.s.latency_p99_query, fmt)
-            h = HealthSnapshot(h.desired_replicas, h.ready_replicas, h.restart_count, err, lat)
+            h = HealthSnapshot(
+                h.desired_replicas, h.ready_replicas, h.restart_count, err, lat, h.pod_count
+            )
         return h
 
     async def _observe(self, name: str, ns: str) -> tuple[HealthSnapshot, int]:

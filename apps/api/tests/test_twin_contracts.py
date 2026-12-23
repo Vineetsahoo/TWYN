@@ -143,3 +143,12 @@ def test_kube_dry_run_reports_unreachable_twin():
     runner = KubeDryRunner(s, KubeClients({"p": "no-such-prod", "t": "no-such-twin"}))
     res = asyncio.run(runner.run_dry_run(_proposal(), 0.9))
     assert res.outcome == DryRunOutcome.TWIN_UNAVAILABLE
+
+
+def test_stuck_rollout_counts_as_unhealthy():
+    # 3 old pods still ready, 1 new pod from the bad release crash-looping.
+    stuck = HealthSnapshot(desired_replicas=3, ready_replicas=3, restart_count=3, pod_count=4)
+    rolled_back = HealthSnapshot(desired_replicas=3, ready_replicas=3, restart_count=0, pod_count=3)
+    assert stuck.ready_ratio == 0.75
+    assert classify(stuck, 0, rolled_back, 0) == DryRunOutcome.CONFIRMED_FIX
+    assert classify(stuck, 0, stuck, 0) == DryRunOutcome.NO_EFFECT
