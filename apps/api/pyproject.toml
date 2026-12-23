@@ -12,6 +12,10 @@ dependencies = [
     "python-multipart>=0.0.9",
     "websockets>=13.0",
     "httpx>=0.27.0",
+    "sqlalchemy>=2.0.30",
+    "alembic>=1.13.0",
+    "psycopg[binary]>=3.2.0",
+    "redis>=5.0.0",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +25,7 @@ twin = [
 ]
 dev = [
     "pytest>=8.0.0",
+    "pytest-timeout>=2.3.0",
     "httpx>=0.27.0",
     "ruff>=0.6.0",
 ]
@@ -41,3 +46,4 @@ select = ["E", "F", "I", "N", "W"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 60

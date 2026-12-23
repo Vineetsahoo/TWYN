@@ -20,8 +20,10 @@ def test_twin_endpoints():
     assert history_res.status_code == 200
     assert len(history_res.json()) <= 10
 
-    # Resync
-    resync_res = client.post("/api/v1/twin/resync", headers=headers)
+    # Resync: viewers may look but not trigger
+    assert client.post("/api/v1/twin/resync", headers=headers).status_code == 403
+    approver = {"Authorization": f"Bearer {get_token('approver')}"}
+    resync_res = client.post("/api/v1/twin/resync", headers=approver)
     assert resync_res.status_code == 200
     assert resync_res.json()["status"] == "resync_completed"
 

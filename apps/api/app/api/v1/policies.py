@@ -68,7 +68,7 @@ async def update_tfs_threshold(
         nonTwinnableActionTypes=current_policy.non_twinnable_action_types,
     )
 
-    new_version_num = len(store.policy_history) + 1
+    new_version_num = len(store.get_policy_history()) + 1
     version_record = PolicyVersion(
         version=new_version_num,
         policy=new_policy,
@@ -117,7 +117,7 @@ async def update_escalation_rules(
         nonTwinnableActionTypes=req.nonTwinnableActionTypes,
     )
 
-    new_version_num = len(store.policy_history) + 1
+    new_version_num = len(store.get_policy_history()) + 1
     version_record = PolicyVersion(
         version=new_version_num,
         policy=new_policy,
@@ -165,7 +165,7 @@ async def update_policy_weights(
         nonTwinnableActionTypes=current_policy.non_twinnable_action_types,
     )
 
-    new_version_num = len(store.policy_history) + 1
+    new_version_num = len(store.get_policy_history()) + 1
     version_record = PolicyVersion(
         version=new_version_num,
         policy=new_policy,
@@ -198,4 +198,4 @@ async def get_policy_history(
     current_user: User = Depends(get_current_user),
 ) -> list[PolicyVersion]:
     """Retrieve full version history of all policy mutations."""
-    return store.policy_history
+    return store.get_policy_history()

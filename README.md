@@ -56,9 +56,9 @@ twyn/
 │   │   │   │   ├── ws.py             # /ws/live real-time feed
 │   │   │   │   └── v1/               # REST endpoints under /api/v1 (PRD §7)
 │   │   │   ├── models/               # Pydantic schemas (Incident, Proposal, …)
-│   │   │   ├── services/             # Decision gate, trust scorer, simulator
+│   │   │   ├── services/             # Decision gate, Promotion Service, dry-run jobs, SLA worker, trust scorer
 │   │   │   ├── twin/                 # Digital twin: dry-runs, TFS inputs, cluster reads (fake or kube)
-│   │   │   └── db/                   # In-memory store + demo seed data
+│   │   │   └── db/                   # Store (in-memory or Postgres), Alembic migrations, demo seed
 │   │   └── tests/                    # Pytest: one file per area + gate unit tests
 │   └── web/                          # React + TypeScript + Vite dashboard
 │       └── src/
@@ -98,6 +98,9 @@ The dashboard follows the design in [`docs/design/`](docs/design/): a greyscale 
 ```bash
 docker-compose up --build
 ```
+This runs the API on Postgres and Redis. Without `TWYN_DATABASE_URL` and `TWYN_REDIS_URL`
+(for example with `uvicorn` alone) it falls back to an in-memory store and an in-process
+event bus. See [docs/ops/control-plane.md](docs/ops/control-plane.md).
 
 ### Running Locally
 
@@ -126,7 +129,9 @@ clusters, run `infra/kind/up.sh` and see [`infra/README.md`](infra/README.md).
 ### Tests
 ```bash
 cd apps/api && pip install -e ".[dev]" && pytest
-cd apps/web && npm run typecheck
+# the same suite on Postgres and Redis
+TWYN_TEST_DATABASE_URL=postgresql://twyn@localhost:5432/twyn_test TWYN_TEST_REDIS_URL=redis://localhost:6379/0 pytest
+cd apps/web && npm run typecheck && npm run e2e   # Playwright: starts the API and the dashboard itself
 ```
 
 ---
@@ -138,6 +143,10 @@ cd apps/web && npm run typecheck
 | `admin` | Admin | Full control, policy management, cluster onboarding |
 | `approver` | Approver | On-call engineer, can approve/reject escalated decisions |
 | `viewer` | Viewer | Read-only access, security reviewer |
+
+Outside production these demo users are seeded into an empty store with the password
+`demo-password` (change it with `TWYN_DEMO_PASSWORD`). In production (`TWYN_ENV=production`)
+nothing is seeded and the API refuses to start with the development secret key.
 
 ---
 

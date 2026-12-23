@@ -4,12 +4,20 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
 
 client = TestClient(app)
 
 
-def get_token(username: str = "admin") -> str:
-    res = client.post("/api/v1/auth/login", json={"username": username, "password": "any"})
-    assert res.status_code == 200
+def get_token(username: str = "admin", password: str | None = None) -> str:
+    res = client.post(
+        "/api/v1/auth/login",
+        json={"username": username, "password": password or settings.DEMO_PASSWORD},
+    )
+    assert res.status_code == 200, res.text
     return res.json()["accessToken"]
+
+
+def auth(username: str = "admin") -> dict[str, str]:
+    return {"Authorization": f"Bearer {get_token(username)}"}

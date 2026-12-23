@@ -225,3 +225,57 @@ export interface WebSocketEvent {
 }
 
 export type Tone = "ok" | "warn" | "crit" | "info" | "mute";
+
+// ── Cluster API (read-only) ──
+
+export interface ClusterInfo {
+  name: string;
+  role: "prod" | "twin";
+  reachable: boolean;
+  backend: string;
+  twinOf?: string | null;
+}
+
+export interface NodeInfo {
+  name: string;
+  ready: boolean;
+  roles: string[];
+  kubeletVersion: string;
+}
+
+export interface DeploymentInfo {
+  name: string;
+  namespace: string;
+  replicas: number;
+  readyReplicas: number;
+  image: string;
+}
+
+export interface PodInfo {
+  name: string;
+  namespace: string;
+  deployment?: string | null;
+  node?: string | null;
+  phase: string;
+  status: string;
+  ready: boolean;
+  restarts: number;
+  image: string;
+}
+
+export interface ClusterEvent {
+  type: string;
+  reason: string;
+  message: string;
+  object: string;
+  namespace: string;
+  timestamp?: string | null;
+}
+
+/** A dry-run started in the background; the result arrives as live events. */
+export interface DryRunJob {
+  proposalId: string;
+  incidentId: string;
+  status: "running";
+  startedAt: string;
+}

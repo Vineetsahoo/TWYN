@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, Box, ChevronLeft, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Chip, SeverityTag, Tag } from "@/components/ui/chip";
+import { Chip, SeverityTag, Tag, Dot } from "@/components/ui/chip";
 import { Panel, PanelBody, PanelHeader, Skeleton } from "@/components/ui/panel";
 import { toast } from "@/components/ui/toast";
 import { QueryError } from "@/components/PageHeader";
@@ -131,7 +131,7 @@ export function IncidentDetailPage() {
         override: ["Promoted by admin override (logged at elevated severity)", "warn"],
         rollback: ["Rolled back", "crit"],
         cancel: ["Remediation cancelled", "warn"],
-        dryrun: ["Dry-run finished; the gate has decided", "info"],
+        dryrun: ["Dry-run started in the twin; the gate decides when it finishes", "info"],
       };
       toast(`${b?.incident.id}: ${msg[kind][0]}`, msg[kind][1]);
       setDialog(null);
@@ -229,7 +229,11 @@ export function IncidentDetailPage() {
       <div className="mt-3.5 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-3.5 max-[1100px]:grid-cols-1">
         <Panel>
           <PanelHeader title="Diagnosis">
-            {i.diagnosis && (
+            {i.status === "diagnosing" ? (
+              <span className="flex items-center gap-2 text-[13px] text-info">
+                <Dot tone="info" pulse /> agent reasoning live
+              </span>
+            ) : i.diagnosis && (
               <span className="text-[13px] text-fg-3">
                 agent confidence <span className="ml-1 font-mono text-fg">{f2(i.diagnosis.confidence)}</span>
               </span>
@@ -238,7 +242,7 @@ export function IncidentDetailPage() {
           <PanelBody>
             {i.diagnosis ? (
               <>
-                <p className="mb-4 text-base font-medium">{i.diagnosis.rootCause}</p>
+                {i.status !== "diagnosing" && <p className="mb-4 text-base font-medium">{i.diagnosis.rootCause}</p>}
                 <ol>
                   {i.diagnosis.reasoningTrace.map((s) => (
                     <li key={s.step} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
@@ -251,7 +255,11 @@ export function IncidentDetailPage() {
                     </li>
                   ))}
                 </ol>
-                <p className="mt-2.5 text-[13px] text-fg-3">Agent confidence is shown but never trusted on its own; only the twin decides.</p>
+                <p className="mt-2.5 text-[13px] text-fg-3">
+                  {i.status === "diagnosing"
+                    ? "New steps appear here as the agent reports them."
+                    : "Agent confidence is shown but never trusted on its own; only the twin decides."}
+                </p>
               </>
             ) : (
               <p className="text-fg-2">The agent is still reading telemetry.</p>

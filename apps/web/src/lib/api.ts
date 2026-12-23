@@ -3,6 +3,12 @@
  */
 import type {
   AttackCatchRateMetrics,
+  ClusterEvent,
+  ClusterInfo,
+  DeploymentInfo,
+  DryRunJob,
+  NodeInfo,
+  PodInfo,
   AuditEntry,
   BadPromotionRateMetrics,
   Decision,
@@ -123,8 +129,17 @@ export const api = {
   proposals: {
     listForIncident: (incidentId: string) => request<FixProposal[]>(`/api/v1/incidents/${incidentId}/proposals`),
     get: (id: string) => request<FixProposal>(`/api/v1/proposals/${id}`),
-    triggerDryRun: (id: string) => request<DryRunResult>(`/api/v1/proposals/${id}/dry-run`, { method: "POST" }),
+    /** Starts the dry-run in the background (202); watch the live feed or poll dryRunResult. */
+    triggerDryRun: (id: string) => request<DryRunJob>(`/api/v1/proposals/${id}/dry-run`, { method: "POST" }),
     dryRunResult: (id: string) => optional<DryRunResult>(`/api/v1/proposals/${id}/dry-run-result`),
+  },
+
+  clusters: {
+    list: () => request<ClusterInfo[]>("/api/v1/clusters"),
+    nodes: (c: string) => request<NodeInfo[]>(`/api/v1/clusters/${encodeURIComponent(c)}/nodes`),
+    deployments: (c: string) => request<DeploymentInfo[]>(`/api/v1/clusters/${encodeURIComponent(c)}/deployments`),
+    pods: (c: string) => request<PodInfo[]>(`/api/v1/clusters/${encodeURIComponent(c)}/pods`),
+    events: (c: string, limit = 50) => request<ClusterEvent[]>(`/api/v1/clusters/${encodeURIComponent(c)}/events?limit=${limit}`),
   },
 
   twin: {

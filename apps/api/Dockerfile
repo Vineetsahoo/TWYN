@@ -12,6 +12,7 @@ COPY pyproject.toml .
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -e .
 
+COPY alembic.ini .
 COPY app/ ./app/
 
 EXPOSE 8000

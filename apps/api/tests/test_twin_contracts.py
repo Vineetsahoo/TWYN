@@ -103,7 +103,7 @@ def test_dry_run_endpoint_uses_twin():
     for inc in incidents:
         props = client.get(f"/api/v1/incidents/{inc['id']}/proposals", headers=h).json()
         if props:
-            res = client.post(f"/api/v1/proposals/{props[0]['id']}/dry-run", headers=h)
+            res = client.post(f"/api/v1/proposals/{props[0]['id']}/dry-run?wait=true", headers=h)
             assert res.status_code == 200
             assert res.json()["outcome"] in {o.value for o in DryRunOutcome}
             return

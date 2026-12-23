@@ -7,9 +7,9 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_role
 from app.models.audit import AuditEntry, AuditEntityType
-from app.models.auth import User
+from app.models.auth import User, UserRole
 from app.models.twin import DriftReport, DriftSource, TwinFidelitySnapshot, TwinStatus
 from app.core.events import event_bus
 from app.services.trust_scorer import compute_tfs
@@ -67,7 +67,7 @@ async def get_fidelity_history(
 @router.post("/resync", response_model=dict[str, str])
 async def resync_twin(
     cluster: str = Query("prod-eu-1", description="Target cluster"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(UserRole.APPROVER, UserRole.ADMIN)),
 ) -> dict[str, str]:
     """Force an immediate digital twin resync from production (config + sanitized data)."""
     now_iso = datetime.now(timezone.utc).isoformat()

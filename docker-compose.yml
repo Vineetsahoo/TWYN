@@ -11,12 +11,17 @@ services:
       - TWYN_ENV=development
       - TWYN_SECRET_KEY=${TWYN_SECRET_KEY:-twyn-dev-secret-key-change-in-prod}
       - TWYN_CORS_ORIGINS=http://localhost:5173
-      - REDIS_URL=redis://redis:6379/0
+      - TWYN_DATABASE_URL=postgresql://twyn@postgres:5432/twyn
+      - TWYN_REDIS_URL=redis://redis:6379/0
+      - TWYN_PAGER_WEBHOOK_URL=${TWYN_PAGER_WEBHOOK_URL:-}
     volumes:
       - ./apps/api:/app
     command: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
     depends_on:
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     restart: unless-stopped
 
   web:
@@ -34,8 +39,30 @@ services:
     command: npm run dev -- --host
     restart: unless-stopped
 
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=twyn
+      - POSTGRES_DB=twyn
+      # Local development only: no password, and the port is bound to this machine.
+      # Use a real password (from a secret store) anywhere else.
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twyn"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
     restart: unless-stopped
+
+volumes:
+  pgdata:

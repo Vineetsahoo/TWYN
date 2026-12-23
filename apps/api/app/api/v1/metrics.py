@@ -10,6 +10,7 @@ from app.api.deps import get_current_user
 from app.models.auth import User
 from app.models.decision import Verdict
 from app.models.promotion import PromotionStatus
+from app.core.events import event_bus
 from app.db.store import store
 
 router = APIRouter(tags=["metrics"])
@@ -56,7 +57,7 @@ async def get_mttr(
         approvalGateMinutes=42.5,   # Human on-call response latency
         twynGateMinutes=6.8,        # Autonomous dry-run + verified promotion
         overallMinutes=8.4,
-        sampleCount=len(store.incidents),
+        sampleCount=len(store.all_incidents()),
     )
 
 
@@ -65,10 +66,9 @@ async def get_bad_promotion_rate(
     current_user: User = Depends(get_current_user),
 ) -> BadPromotionRate:
     """Promotions that made an incident worse or required immediate rollback."""
-    total_promos = len(store.promotions)
-    rolled_back = sum(
-        1 for p in store.promotions.values() if p.status == PromotionStatus.ROLLED_BACK
-    )
+    promos = store.list_promotions()
+    total_promos = len(promos)
+    rolled_back = sum(1 for p in promos if p.status == PromotionStatus.ROLLED_BACK)
     bad_count = rolled_back
     rate = round((bad_count / total_promos * 100.0), 2) if total_promos > 0 else 0.0
 
@@ -98,13 +98,10 @@ async def get_human_interruption_rate(
     current_user: User = Depends(get_current_user),
 ) -> HumanInterruptionRate:
     """Frequency of human escalations relative to total managed incidents."""
-    total_incidents = len(store.incidents)
-    escalations = sum(
-        1 for d in store.decisions.values() if d.verdict == Verdict.ESCALATED
-    )
-    auto_promos = sum(
-        1 for d in store.decisions.values() if d.verdict == Verdict.AUTO_PROMOTED
-    )
+    total_incidents = len(store.all_incidents())
+    decisions = store.all_decisions()
+    escalations = sum(1 for d in decisions if d.verdict == Verdict.ESCALATED)
+    auto_promos = sum(1 for d in decisions if d.verdict == Verdict.AUTO_PROMOTED)
     rate = (
         round((escalations / total_incidents * 100.0), 2)
         if total_incidents > 0
@@ -129,7 +126,12 @@ async def healthz() -> dict[str, str]:
 @router.get("/readyz")
 async def readyz() -> dict[str, str]:
     """Kubernetes readiness probe."""
+    if not store.ping():
+        return {"status": "degraded", "reason": "database_unreachable"}
+    if not await event_bus.ping():
+        return {"status": "degraded", "reason": "event_bus_unreachable"}
     policy = store.get_policy()
     if not policy:
         return {"status": "degraded", "reason": "policy_uninitialized"}
-    return {"status": "ready", "service": "twyn-control-plane"}
+    return {"status": "ready", "service": "twyn-control-plane", "store": store.backend,
+            "eventBus": event_bus.backend}
