@@ -21,9 +21,10 @@ for c in "$PROD" "$TWIN"; do
   fi
 done
 
-# Pull once on the host and side-load, so nodes never pull from the internet themselves
-# (faster, and works behind proxies the nodes can't use).
-if [[ "${PRELOAD_IMAGES:-1}" == "1" ]]; then
+# Optional: pull once on the host and side-load, for nodes that can't reach registries
+# themselves (for example behind a proxy). Off by default because `kind load` can fail on
+# multi-platform images when Docker uses the containerd image store.
+if [[ "${PRELOAD_IMAGES:-0}" == "1" ]]; then
   for img in "${IMAGES[@]}"; do
     docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img"
     for c in "$PROD" "$TWIN"; do kind load docker-image "$img" --name "$c" >/dev/null; done
