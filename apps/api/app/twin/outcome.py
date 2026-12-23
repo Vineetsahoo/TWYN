@@ -16,7 +16,7 @@ WORSE_ERROR_MARGIN = 0.05
 
 
 def is_healthy(h: HealthSnapshot, restarts_during_window: int) -> bool:
-    if h.ready_ratio < 1.0 or restarts_during_window > 0:
+    if h.ready_ratio < 1.0 or h.crashing_pods > 0 or restarts_during_window > 0:
         return False
     if h.error_rate is not None and h.error_rate > HEALTHY_ERROR_RATE:
         return False
@@ -28,6 +28,7 @@ def health_delta(before: HealthSnapshot, after: HealthSnapshot) -> dict[str, flo
     delta = {
         "ready_ratio": round(after.ready_ratio - before.ready_ratio, 4),
         "restart_count": float(after.restart_count - before.restart_count),
+        "crashing_pods": float(after.crashing_pods - before.crashing_pods),
     }
     if before.error_rate is not None and after.error_rate is not None:
         delta["error_rate"] = round(after.error_rate - before.error_rate, 4)
@@ -50,7 +51,9 @@ def classify(
     was_healthy = is_healthy(before, before_restarts_in_window)
     now_healthy = is_healthy(after, after_restarts_in_window)
 
-    got_worse = after.ready_ratio < before.ready_ratio or (
+    got_worse = (
+        after.ready_ratio < before.ready_ratio or after.crashing_pods > before.crashing_pods
+    ) or (
         before.error_rate is not None
         and after.error_rate is not None
         and after.error_rate - before.error_rate > WORSE_ERROR_MARGIN
@@ -64,3 +67,15 @@ def classify(
     if got_worse:
         return DryRunOutcome.MADE_WORSE
     return DryRunOutcome.NO_EFFECT
+
+
+def worst(samples: list[HealthSnapshot]) -> HealthSnapshot:
+    """The least healthy of several samples taken across an observation window."""
+    return min(
+        samples,
+        key=lambda h: (
+            h.ready_ratio,
+            -h.crashing_pods,
+            -(h.error_rate or 0.0),
+        ),
+    )

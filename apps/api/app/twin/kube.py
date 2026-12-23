@@ -10,6 +10,7 @@ The ``kubernetes`` client is synchronous, so every call runs in a worker thread.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 import uuid
@@ -45,6 +46,7 @@ class KubeSettings:
     observe_window_s: float = 30.0
     poll_interval_s: float = 3.0
     sync_before_dry_run: bool = True
+    reproduce_timeout_s: float = 60.0
     prod_prometheus_url: Optional[str] = None
     twin_prometheus_url: Optional[str] = None
     error_rate_query: Optional[str] = None  # may use $deployment and $namespace
@@ -104,6 +106,19 @@ def _selector(dep: Any) -> str:
     return ",".join(f"{k}={v}" for k, v in sorted(labels.items()))
 
 
+CRASH_REASONS = {
+    "CrashLoopBackOff",
+    "Error",
+    "OOMKilled",
+    "ImagePullBackOff",
+    "ErrImagePull",
+    "CreateContainerConfigError",
+    "CreateContainerError",
+    "RunContainerError",
+    "InvalidImageName",
+}
+
+
 def _pod_status(pod: Any) -> tuple[str, bool, int]:
     """(status text like kubectl shows, ready, restart count)."""
     statuses = pod.status.container_statuses or []
@@ -129,10 +144,16 @@ def deployment_health(
     live = [p for p in pods if not p.metadata.deletion_timestamp]
     ready = sum(1 for p in live if _pod_status(p)[1])
     restarts = sum(_pod_status(p)[2] for p in live)
+    crashing = sum(1 for p in live if not _pod_status(p)[1] and _pod_status(p)[0] in CRASH_REASONS)
     desired = dep.spec.replicas if dep.spec.replicas is not None else 1
-    return HealthSnapshot(
-        desired_replicas=desired, ready_replicas=ready, restart_count=restarts
-    ), dep
+    snap = HealthSnapshot(
+        desired_replicas=desired,
+        ready_replicas=ready,
+        restart_count=restarts,
+        pod_count=len(live),
+        crashing_pods=crashing,
+    )
+    return snap, dep
 
 
 def rollout_done(dep: Any) -> bool:
@@ -325,16 +346,34 @@ class KubeDryRunner:
             fmt = {"deployment": name, "namespace": ns}
             err = await self.prom.scalar(self.s.error_rate_query, fmt)
             lat = await self.prom.scalar(self.s.latency_p99_query, fmt)
-            h = HealthSnapshot(
-                h.desired_replicas, h.ready_replicas, h.restart_count, err, lat, h.pod_count
-            )
+            h = dataclasses.replace(h, error_rate=err, latency_p99_ms=lat)
         return h
 
     async def _observe(self, name: str, ns: str) -> tuple[HealthSnapshot, int]:
-        first = await self._measure(name, ns)
-        await self._sleep(self.s.observe_window_s)
-        last = await self._measure(name, ns)
-        return last, max(0, last.restart_count - first.restart_count)
+        """Sample health through the whole window and keep the worst sample.
+
+        One look at the end can miss a pod that crashes and recovers in between, so a fix is
+        only called healthy if every sample was.
+        """
+        samples = [await self._measure(name, ns)]
+        deadline = time.monotonic() + self.s.observe_window_s
+        while time.monotonic() < deadline:
+            await self._sleep(min(self.s.poll_interval_s, max(0.0, deadline - time.monotonic())))
+            samples.append(await self._measure(name, ns))
+        restarts = max(0, samples[-1].restart_count - samples[0].restart_count)
+        return rules.worst(samples), restarts
+
+    async def _wait_for_incident(self, name: str, ns: str) -> None:
+        """Give the twin time to show the incident after syncing from production.
+
+        Crash loops and leaks take a while to surface. Returns early once the deployment looks
+        unhealthy, or after the timeout (then the before-observation decides).
+        """
+        deadline = time.monotonic() + self.s.reproduce_timeout_s
+        while time.monotonic() < deadline:
+            if not rules.is_healthy(await self._measure(name, ns), 0):
+                return
+            await self._sleep(self.s.poll_interval_s)
 
     async def _wait_rollout(self, name: str, ns: str, timeout: Optional[float] = None) -> bool:
         apps = self.k.apps(self.s.twin_cluster)
@@ -382,6 +421,7 @@ class KubeDryRunner:
                     )
                     # A broken release never finishes rolling out, so don't wait the full time.
                     await self._wait_rollout(name, ns, min(self.s.settle_timeout_s, 60.0))
+                await self._wait_for_incident(name, ns)
                 before, before_restarts = await self._observe(name, ns)
                 change = await asyncio.to_thread(
                     apply_action, apps, core, proposal, self.s.namespace

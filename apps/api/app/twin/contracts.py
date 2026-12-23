@@ -45,6 +45,9 @@ class HealthSnapshot:
     # Live pods, when known. A bad release under a rolling update keeps the old pods ready next
     # to a crashing new one, so readiness is measured against every pod, not just the target.
     pod_count: Optional[int] = None
+    # Pods stuck crashing or failing to start (CrashLoopBackOff, OOMKilled, ImagePullBackOff...).
+    # Counted directly because back-off can leave a broken pod without a new restart for minutes.
+    crashing_pods: int = 0
 
     @property
     def ready_ratio(self) -> float:

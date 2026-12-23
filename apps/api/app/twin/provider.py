@@ -37,6 +37,7 @@ def _kube():
         namespace=_env("TWYN_WORKLOAD_NAMESPACE", "production"),
         settle_timeout_s=float(_env("TWYN_DRY_RUN_SETTLE_SECONDS", "180")),
         observe_window_s=float(_env("TWYN_DRY_RUN_OBSERVE_SECONDS", "30")),
+        reproduce_timeout_s=float(_env("TWYN_DRY_RUN_REPRODUCE_SECONDS", "60")),
         sync_before_dry_run=_env("TWYN_SYNC_BEFORE_DRY_RUN", "true").lower() == "true",
         prod_prometheus_url=_env("TWYN_PROD_PROMETHEUS_URL"),
         twin_prometheus_url=_env("TWYN_TWIN_PROMETHEUS_URL"),
