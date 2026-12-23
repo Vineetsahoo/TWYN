@@ -68,7 +68,7 @@ function HealthDelta({ delta }: { delta: Record<string, number> }) {
         return (
           <div key={k} className="flex items-center gap-3 border-t border-line py-2 text-[13.5px] first:border-t-0">
             <span className="flex-1">{k.replace(/_/g, " ")}</span>
-            <span className={cn("flex items-center gap-1 font-mono", good === null ? "text-fg-3" : good ? "text-ok" : "text-crit")}>
+            <span className={cn("flex items-center gap-1 font-medium", good === null ? "text-fg-3" : good ? "text-ok" : "text-crit")}>
               <Icon className="size-4" />
               {v > 0 ? "+" : ""}
               {Math.abs(v) < 1 ? v.toFixed(2) : v.toFixed(0)}
@@ -86,7 +86,7 @@ function Check({ ok, label, value }: { ok: boolean | null; label: string; value:
     <div className="flex items-center gap-2.5 text-[13.5px]">
       <span className={cn("grid size-5 shrink-0 place-items-center rounded border font-mono text-xs font-semibold", tone)}>{ok === null ? "–" : ok ? "✓" : "✕"}</span>
       {label}
-      <span className="ml-auto font-mono text-fg-2">{value}</span>
+      <span className="ml-auto font-medium text-fg-2">{value}</span>
     </div>
   );
 }
@@ -162,7 +162,7 @@ export function IncidentDetailPage() {
     : d.verdict === "escalated"
       ? p && !p.twinnable
         ? "This action has side effects outside the cluster, so it can't be tested on the twin. A human must approve it."
-        : `TFS ${f2(d.tfsAtDecision)} is below the threshold ${f2(tau)}, so the twin's verdict isn't trusted enough to act alone.`
+        : `Twin fidelity ${f2(d.tfsAtDecision)} is below the threshold ${f2(tau)}, so the twin's verdict isn't trusted enough to act alone.`
       : d.reason;
 
   return (
@@ -178,8 +178,8 @@ export function IncidentDetailPage() {
           <h1 className="flex flex-wrap items-center gap-3 text-2xl leading-tight font-semibold">
             <SeverityTag severity={i.severity} /> {i.service} <StatusChip status={i.status} />
           </h1>
-          <p className="mt-1 font-mono text-[13px] text-fg-2">
-            {i.id} · {i.cluster} · {i.triggerSource.replace("_", " ")} · opened {agoText(i.createdAt)}
+          <p className="mt-1 text-[13.5px] text-fg-2">
+            <span className="font-mono text-[12.5px]">{i.id}</span> on {i.cluster}, raised by {i.triggerSource === "alert" ? "an alert" : i.triggerSource === "chaos_test" ? "a chaos test" : "a person"} {agoText(i.createdAt)}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
@@ -235,7 +235,7 @@ export function IncidentDetailPage() {
               </span>
             ) : i.diagnosis && (
               <span className="text-[13px] text-fg-3">
-                agent confidence <span className="ml-1 font-mono text-fg">{f2(i.diagnosis.confidence)}</span>
+                Agent confidence <span className="ml-1 font-semibold text-fg">{Math.round(i.diagnosis.confidence * 100)}%</span>
               </span>
             )}
           </PanelHeader>
@@ -246,7 +246,7 @@ export function IncidentDetailPage() {
                 <ol>
                   {i.diagnosis.reasoningTrace.map((s) => (
                     <li key={s.step} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
-                      <span className="grid size-6 place-items-center rounded-full border border-line-2 font-mono text-xs text-fg-2">{s.step}</span>
+                      <span className="grid size-6 place-items-center rounded-full border border-line-2 text-xs font-medium text-fg-2">{s.step}</span>
                       <div>
                         <div className="font-medium">{s.action}</div>
                         <div className="mt-0.5 font-mono text-[13px] text-fg-2">{s.observation}</div>
@@ -278,7 +278,7 @@ export function IncidentDetailPage() {
             />
             <Check
               ok={d ? (p?.twinnable ? d.tfsAtDecision >= tau : false) : null}
-              label={`TFS at decision ≥ τ ${f2(tau)}`}
+              label={`Twin fidelity at decision ≥ ${f2(tau)}`}
               value={d ? f2(d.tfsAtDecision) : "—"}
             />
             {d && (
@@ -290,8 +290,8 @@ export function IncidentDetailPage() {
               >
                 <b className={{ ok: "text-ok", warn: "text-warn", crit: "text-crit", info: "", mute: "" }[verdictLabel(d)[1]]}>{verdictLabel(d)[0]}</b>
                 <div className="mt-1 text-[13px] text-fg-2">{verdictText}</div>
-                <div className="mt-1.5 font-mono text-[12.5px] text-fg-3">
-                  decided by {isHumanDecision(d) ? (d.decidedBy as { userId: string }).userId : "the gate"} · {agoText(d.decidedAt)}
+                <div className="mt-1.5 text-[12.5px] text-fg-3">
+                  Decided by {isHumanDecision(d) ? (d.decidedBy as { userId: string }).userId : "the gate"} {agoText(d.decidedAt)}
                 </div>
               </div>
             )}
@@ -321,7 +321,7 @@ export function IncidentDetailPage() {
                     <span>change in twin</span>
                   </div>
                   <HealthDelta delta={dr.healthDelta} />
-                  <p className="mt-2.5 text-[13px] text-fg-3">TFS when the dry-run finished: <span className="font-mono">{f2(dr.tfsAtDecision)}</span></p>
+                  <p className="mt-2.5 text-[13px] text-fg-3">Twin fidelity when the dry-run finished: <span className="font-semibold">{f2(dr.tfsAtDecision)}</span></p>
                 </>
               ) : (
                 <p className="text-fg-2">{!p.twinnable ? "This action has external side effects, so it can't be tested safely in the twin." : "No dry-run yet."}</p>

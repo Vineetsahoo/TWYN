@@ -92,3 +92,15 @@ test("the cluster explorer reads the cluster API", async ({ page }) => {
   await page.getByRole("button", { name: /Twin/ }).click();
   await expect(page.getByText("twin-node-a").first()).toBeVisible();
 });
+
+test("the twin view shows production and the twin side by side", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await page.goto("/twin");
+  await expect(page.getByRole("heading", { name: "Twin view" })).toBeVisible();
+  await expect(page.getByRole("meter", { name: "Twin fidelity score" })).toBeVisible();
+  const row = page.getByRole("button", { name: /payment-service/ }).first();
+  await row.click();
+  await expect(page.getByText("Parity checks")).toBeVisible();
+  await page.getByRole("tab", { name: /Differences/ }).click();
+  await expect(page.getByRole("heading", { name: "How the twin is kept safe" })).toBeVisible();
+});

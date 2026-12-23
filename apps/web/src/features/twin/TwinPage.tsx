@@ -33,10 +33,10 @@ function TfsChart({ tau }: { tau: number }) {
           <Tooltip
             contentStyle={{ background: "var(--surface)", border: "1px solid var(--line-2)", borderRadius: 6, fontFamily: "var(--font-mono)", fontSize: 12 }}
             labelFormatter={(t: number) => new Date(t).toLocaleString()}
-            formatter={(v: number) => [f3(v), "TFS"]}
+            formatter={(v: number) => [f3(v), "Fidelity"]}
           />
-          <ReferenceLine y={tau} stroke="var(--warn)" strokeDasharray="4 4" label={{ value: `τ ${f2(tau)}`, fill: "var(--warn)", fontSize: 12, position: "insideBottomLeft" }} />
-          <Area type="monotone" dataKey="tfs" stroke="var(--fg)" strokeWidth={1.6} fill="var(--fg)" fillOpacity={0.06} isAnimationActive={false} />
+          <ReferenceLine y={tau} stroke="var(--fg-2)" strokeDasharray="4 4" label={{ value: `Threshold ${f2(tau)}`, fill: "var(--fg-2)", fontSize: 12, position: "insideBottomLeft" }} />
+          <Area type="monotone" dataKey="tfs" stroke="var(--twin)" strokeWidth={2} fill="var(--twin)" fillOpacity={0.1} animationDuration={700} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -53,7 +53,7 @@ export function TwinPage() {
     mutationFn: api.twin.resync,
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["twin"] });
-      toast(`Twin resynced · TFS ${r.newTfs}`, "ok");
+      toast(`Twin resynced with production. Fidelity is now ${r.newTfs}.`, "ok");
     },
     onError: (e) => toast(e.message, "crit"),
   });
@@ -72,21 +72,21 @@ export function TwinPage() {
   return (
     <>
       <PageHeader
-        title="Twin health"
-        description="How far the twin's verdict can be trusted right now. TFS is the weighted sum of four drift signals."
+        title="Twin fidelity"
+        description="How closely the twin matches production right now, and so how far its verdict on a fix can be trusted. The score is a weighted sum of four signals."
         actions={
           can.act(user) && (
             <Button onClick={() => resync.mutate()} disabled={resync.isPending}>
               <RefreshCw className={resync.isPending ? "animate-spin" : undefined} />
-              Force resync
+              Resync now
             </Button>
           )
         }
       />
       <div className="grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-3.5 max-[1100px]:grid-cols-1">
         <Panel>
-          <PanelHeader title="TFS history">
-            <span className="font-mono text-[13px] text-fg-3">τ {f2(twin?.threshold)}</span>
+          <PanelHeader title="Fidelity over the last 24 hours">
+            <span className="text-[13px] text-fg-3">Threshold {f2(twin?.threshold)}</span>
           </PanelHeader>
           <PanelBody>
             <TfsChart tau={twin?.threshold ?? 0.8} />
@@ -103,7 +103,7 @@ export function TwinPage() {
                 value={label}
                 detail={
                   <>
-                    weight {f2(weight)} · adds {weight != null && score != null ? f3(weight * score) : "—"}
+                    Weight {f2(weight)}, adds {weight != null && score != null ? f3(weight * score) : "—"} to the score
                     <span className="mt-2 block font-sans text-[13px] text-fg-3">{desc}</span>
                   </>
                 }
@@ -112,8 +112,8 @@ export function TwinPage() {
           : Array.from({ length: 4 }, (_, k) => <Skeleton key={k} className="h-32" />)}
       </div>
       <Panel className="mt-3.5">
-        <PanelHeader title="Drift report">
-          {drift.data && <span className="text-[13px] text-fg-3">generated {agoText(drift.data.generatedAt)}</span>}
+        <PanelHeader title="Where the twin differs from production">
+          {drift.data && <span className="text-[13px] text-fg-3">Checked {agoText(drift.data.generatedAt)}</span>}
         </PanelHeader>
         {drift.error && <PanelBody><QueryError error={drift.error} /></PanelBody>}
         {drift.data?.driftSources.map((s) => (

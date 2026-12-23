@@ -30,8 +30,8 @@ function Evidence({ e }: { e: Escalation }) {
       <dd>{e.decision.reason}</dd>
       <dt className="text-fg-3">Dry-run</dt>
       <dd className="font-mono">{dry.data ? OUTCOME_LABEL[dry.data.outcome] : p && !p.twinnable ? "skipped (non-twinnable)" : dry.isLoading ? "…" : "none"}</dd>
-      <dt className="text-fg-3">TFS at decision</dt>
-      <dd className="font-mono">{f2(e.decision.tfsAtDecision)} (τ {f2(e.decision.thresholdAtDecision)})</dd>
+      <dt className="text-fg-3">Twin fidelity</dt>
+      <dd className="font-medium">{f2(e.decision.tfsAtDecision)} (threshold {f2(e.decision.thresholdAtDecision)})</dd>
       <dt className="text-fg-3">Agent confidence</dt>
       <dd className="font-mono">{f2(e.incident.diagnosis?.confidence)}</dd>
     </dl>

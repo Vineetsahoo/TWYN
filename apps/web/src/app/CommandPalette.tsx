@@ -49,8 +49,8 @@ export function CommandPalette() {
   const items: Item[] = [
     ...NAV.filter((n) => !n.adminOnly || can.admin(user)).map((n) => ({
       group: "Pages",
-      label: `Go to ${n.label}`,
-      hint: "page",
+      label: n.label,
+      hint: n.hint,
       run: () => navigate(n.to),
     })),
     ...(incidents?.items ?? []).map((i) => ({
@@ -63,32 +63,32 @@ export function CommandPalette() {
       ? [
           {
             group: "Actions",
-            label: "Force twin resync",
-            hint: "action",
+            label: "Resync the twin with production",
+            hint: "Twin",
             run: async () => {
               const r = await api.twin.resync();
               qc.invalidateQueries({ queryKey: ["twin"] });
-              toast(`Twin resynced · TFS ${r.newTfs}`, "ok");
+              toast(`Twin resynced. Fidelity is now ${r.newTfs}.`, "ok");
             },
           },
         ]
       : []),
-    { group: "Actions", label: "Toggle dark / light theme", hint: "action", run: toggleTheme },
+    { group: "Actions", label: "Switch between light and dark theme", hint: "Display", run: toggleTheme },
     ...(["admin", "approver", "viewer"] as UserRole[])
       .filter((r) => r !== user?.role)
       .map((r) => ({
         group: "Actions",
-        label: `View as ${r}`,
-        hint: "role",
+        label: `Preview the app as ${r}`,
+        hint: "Role",
         run: async () => {
           await switchRole(r);
-          toast(`Viewing as ${r}`);
+          toast(`You're now viewing Twyn as ${r}`);
         },
       })),
     {
       group: "Actions",
       label: "Sign out",
-      hint: "action",
+      hint: "Account",
       run: () => {
         logout();
         navigate("/login");
@@ -127,11 +127,11 @@ export function CommandPalette() {
         <Command label="Command palette" loop>
           <Command.Input
             autoFocus
-            placeholder="Search pages, incidents, actions"
+            placeholder="Search pages, incidents and actions"
             className="w-full border-b border-line bg-transparent px-4 py-3.5 text-base outline-none placeholder:text-fg-3"
           />
           <Command.List className="max-h-[360px] overflow-auto py-1.5">
-            <Command.Empty className="px-4 py-8 text-center text-fg-3">No matches</Command.Empty>
+            <Command.Empty className="px-4 py-8 text-center text-fg-3">Nothing matches that search. Try a service name or an incident ID.</Command.Empty>
             {groups.map((g) => (
               <Command.Group
                 key={g}
@@ -145,10 +145,10 @@ export function CommandPalette() {
                       key={it.group + it.label}
                       value={`${it.group} ${it.label}`}
                       onSelect={() => run(it)}
-                      className="flex cursor-pointer items-center gap-2.5 px-4 py-2 text-fg-2 data-[selected=true]:bg-raised data-[selected=true]:text-fg data-[selected=true]:shadow-[inset_2px_0_0_var(--fg)]"
+                      className="flex cursor-pointer items-center gap-2.5 px-4 py-2 text-fg-2 transition-colors duration-100 data-[selected=true]:bg-raised data-[selected=true]:text-fg"
                     >
                       {it.label}
-                      <span className="ml-auto font-mono text-xs text-fg-3">{it.hint}</span>
+                      <span className="ml-auto truncate pl-4 text-xs text-fg-3">{it.hint}</span>
                     </Command.Item>
                   ))}
               </Command.Group>

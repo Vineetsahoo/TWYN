@@ -28,31 +28,31 @@ export function deriveStages(b: IncidentBundle, tau: number): Stage[] {
   const wait = (detail = ""): Stage => ({ label: "", state: "wait", detail });
 
   const diagnose: Stage = i.diagnosis
-    ? { label: "", state: "done", detail: `confidence ${f2(i.diagnosis.confidence)} · ${plural(i.diagnosis.reasoningTrace.length, "step")}` }
-    : { label: "", state: "active", detail: "reading telemetry…" };
+    ? { label: "", state: "done", detail: `${Math.round(i.diagnosis.confidence * 100)}% confident, ${plural(i.diagnosis.reasoningTrace.length, "step")}` }
+    : { label: "", state: "active", detail: "Reading telemetry…" };
 
-  const propose: Stage = p ? { label: "", state: "done", detail: p.actionType } : s === "diagnosing" ? wait() : wait("no proposal");
+  const propose: Stage = p ? { label: "", state: "done", detail: p.actionType } : s === "diagnosing" ? wait() : wait("No proposal yet");
 
   let dry: Stage;
-  if (p && !p.twinnable) dry = { label: "", state: "skip", detail: "skipped: non-twinnable" };
-  else if (s === "dry_running") dry = { label: "", state: "active", detail: "running in twin…" };
+  if (p && !p.twinnable) dry = { label: "", state: "skip", detail: "Skipped: this action can't be tested in a twin" };
+  else if (s === "dry_running") dry = { label: "", state: "active", detail: "Testing in the twin…" };
   else if (dr)
     dry = { label: "", state: dr.outcome === "confirmed_fix" ? "done" : "fail", detail: OUTCOME_LABEL[dr.outcome] ?? dr.outcome };
-  else dry = p ? wait("queued") : wait();
+  else dry = p ? wait("Queued") : wait();
 
   let gate: Stage;
-  if (!d) gate = wait(p ? "TFS ≥ τ and confirmed" : "");
+  if (!d) gate = wait(p ? `Needs fidelity ≥ ${f2(tau)} and a confirmed fix` : "");
   else if (d.verdict === "escalated")
-    gate = { label: "", state: "hold", detail: p && !p.twinnable ? "needs a human" : `TFS ${f2(d.tfsAtDecision)} < τ ${f2(d.thresholdAtDecision || tau)}` };
+    gate = { label: "", state: "hold", detail: p && !p.twinnable ? "Needs a human: action can't be twin-tested" : `Fidelity ${f2(d.tfsAtDecision)} is below ${f2(d.thresholdAtDecision || tau)}` };
   else if (d.verdict === "rejected") gate = { label: "", state: "fail", detail: isHumanDecision(d) ? "rejected by a human" : "rejected" };
   else gate = { label: "", state: "done", detail: isHumanDecision(d) ? "approved by a human" : "auto-promoted" };
 
   let prod: Stage;
   const rolledBack = promotions.some((x) => x.status === "rolled_back") || s === "failed";
-  if (rolledBack) prod = { label: "", state: "fail", detail: "applied, then rolled back" };
+  if (rolledBack) prod = { label: "", state: "fail", detail: "Applied, then rolled back" };
   else if (s === "awaiting_approval") prod = { label: "", state: "hold", detail: "waiting for an approver" };
-  else if (s === "rejected") prod = { label: "", state: "fail", detail: "not applied" };
-  else if (s === "promoted" || s === "resolved") prod = { label: "", state: "done", detail: s === "resolved" ? "applied · recovered" : "applied" };
+  else if (s === "rejected") prod = { label: "", state: "fail", detail: "Not applied" };
+  else if (s === "promoted" || s === "resolved") prod = { label: "", state: "done", detail: s === "resolved" ? "Applied and recovered" : "Applied" };
   else prod = wait();
 
   return [diagnose, propose, dry, gate, prod].map((st, n) => ({ ...st, label: STAGE_LABELS[n] }));
