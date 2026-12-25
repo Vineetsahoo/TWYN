@@ -16,7 +16,8 @@ from app.db.store import store
 from app.models.incident import IncidentStatus
 from app.services import remediation
 from app.twin.fake import FakeDryRunner
-from tests.utils import auth, client
+from tests.test_sso import ISSUER, _sign_in, idp  # noqa: F401  (idp is a fixture)
+from tests.utils import auth, client, get_token
 
 
 def gap(why: str):
@@ -68,6 +69,42 @@ def test_weights_must_add_up_to_one():
     w = dict.fromkeys(("traffic", "configParity", "dataFreshness", "stability"), 1)
     res = client.put("/api/v1/policies/weights", json={"weights": w}, headers=auth())
     assert res.status_code == 422, "a twin at 0.3 on every signal now scores 1.0"
+
+
+# ── Access that should have ended, or never started ──
+
+
+@gap("the live feed checks the user only when the socket opens")
+def test_a_deactivated_user_stops_receiving_the_live_feed():
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    from app.main import app
+
+    token, admin = get_token("viewer"), auth("admin")
+    with TestClient(app) as live, live.websocket_connect(f"/ws/live?token={token}") as ws:
+        ws.receive_json()
+        off = live.patch("/api/v1/users/user-viewer-1", json={"active": False}, headers=admin)
+        assert off.status_code == 200
+        body = {"service": "svc", "cluster": "prod-eu-1"}
+        live.post("/api/v1/incidents", json=body, headers=admin)
+        try:
+            got = ws.receive_json()["type"]
+        except WebSocketDisconnect:
+            got = "closed"
+        assert got == "closed"
+
+
+@gap("without TWYN_OIDC_ALLOWED_DOMAINS an unverified name is enough to link a local account")
+@pytest.mark.parametrize("sync_roles", ["true", "false"])
+def test_sso_cannot_take_over_a_local_account_by_name(idp, monkeypatch, sync_roles):  # noqa: F811
+    """With role sync the real admin is demoted; without it the stranger becomes the admin."""
+    monkeypatch.setenv("TWYN_OIDC_ALLOWED_DOMAINS", "")
+    monkeypatch.setenv("TWYN_OIDC_SYNC_ROLES", sync_roles)
+    idp.claims = {"sub": "a-stranger", "preferred_username": "admin"}
+    _sign_in(idp)
+    assert store.get_user_by_sso_identity(f"{ISSUER}|a-stranger") != store.get_user("user-admin-1")
+    assert store.get_user("user-admin-1").role.value == "admin"
 
 
 # ── Wrong information ──

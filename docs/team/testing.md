@@ -43,6 +43,13 @@ These let an unverified change through the gate. Today that only writes a record
 | Marking an action type "never auto-promote" does not affect proposals already waiting | `services/decision_gate.py` |
 | Fidelity weights need not add up to 1, so a poor twin can score 1.0 (the dashboard normalises them, the API does not check) | `api/v1/policies.py` |
 
+### Fix before turning on SSO or removing people
+
+| Gap | Where |
+|---|---|
+| SSO links to a local account that has the same name. Unless `TWYN_OIDC_ALLOWED_DOMAINS` is set, a provider account called `admin` gets linked to the local admin, or demotes them | `core/oidc.py`, `services/users.py` |
+| A deactivated user's open live feed keeps receiving incidents until the socket drops | `api/ws.py` |
+
 ### Wrong information
 
 | Gap | Where |

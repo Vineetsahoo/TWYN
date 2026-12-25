@@ -20,16 +20,24 @@ OPEN = {
     ("GET", "/api/v1/healthz"),
     ("GET", "/api/v1/readyz"),
     ("POST", "/api/v1/auth/login"),
-    # Alert webhooks post here without signing in: docs/ops/control-plane.md, "Known limits".
-    ("POST", "/api/v1/incidents"),
+    # Signing in through the identity provider happens before there is a session.
+    ("GET", "/api/v1/auth/sso/config"),
+    ("GET", "/api/v1/auth/sso/login"),
+    ("GET", "/api/v1/auth/sso/callback"),
+    ("POST", "/api/v1/auth/sso/exchange"),
 }
 ADMIN = {
     ("PUT", "/api/v1/policies/tfs-threshold"),
     ("PUT", "/api/v1/policies/weights"),
     ("PUT", "/api/v1/policies/escalation-rules"),
     ("POST", "/api/v1/decisions/{decision_id}/override"),
+    ("GET", "/api/v1/users"),
+    ("POST", "/api/v1/users"),
+    ("PATCH", "/api/v1/users/{user_id}"),
+    ("POST", "/api/v1/users/{user_id}/password"),
 }
 APPROVER = {
+    ("POST", "/api/v1/incidents"),
     ("POST", "/api/v1/incidents/{incident_id}/cancel"),
     ("POST", "/api/v1/incidents/{incident_id}/diagnosis/steps"),
     ("POST", "/api/v1/incidents/{incident_id}/proposals"),
@@ -39,12 +47,20 @@ APPROVER = {
     ("POST", "/api/v1/decisions/{decision_id}/reject"),
     ("POST", "/api/v1/promotions/{promotion_id}/rollback"),
 }
-ANY_USER_WRITE = {("POST", "/api/v1/auth/refresh"), ("POST", "/api/v1/auth/logout")}
+ANY_USER_WRITE = {
+    ("POST", "/api/v1/auth/refresh"),
+    ("POST", "/api/v1/auth/logout"),
+    ("POST", "/api/v1/auth/password"),
+}
 
 ROUTES = sorted(
     (method.upper(), path) for path, ops in app.openapi()["paths"].items() for method in ops
 )
 BODY = {
+    "/api/v1/incidents": {"service": "svc", "cluster": "prod-eu-1"},
+    "/api/v1/users": {"username": "x"},
+    "/api/v1/users/{user_id}/password": {"generate": True},
+    "/api/v1/auth/password": {"currentPassword": "x", "newPassword": "y"},
     "/api/v1/policies/tfs-threshold": {"tfsThreshold": 0.8},
     "/api/v1/policies/weights": {
         "weights": {"traffic": 0.3, "configParity": 0.3, "dataFreshness": 0.2, "stability": 0.2}
@@ -73,7 +89,7 @@ def test_signing_in_is_required(method, path):
 
 
 @pytest.mark.parametrize("method,path", sorted(ADMIN | APPROVER))
-def test_viewers_cannot_change_anything(method, path):
+def test_viewers_are_kept_out(method, path):
     assert call(method, path, auth("viewer")) == 403
 
 
@@ -89,11 +105,14 @@ def test_approvers_and_admins(method, path):
     assert call(method, path, auth("admin")) not in (401, 403)
 
 
-@pytest.mark.parametrize("method,path", [r for r in ROUTES if r[0] == "GET" and r not in OPEN])
+@pytest.mark.parametrize(
+    "method,path", [r for r in ROUTES if r[0] == "GET" and r not in OPEN | ADMIN]
+)
 def test_every_signed_in_user_can_read(method, path):
     assert call(method, path, auth("viewer")) in (200, 404)
 
 
 def test_every_write_has_a_rule():
     writes = {r for r in ROUTES if r[0] != "GET"}
-    assert writes == {r for r in OPEN if r[0] != "GET"} | ADMIN | APPROVER | ANY_USER_WRITE
+    ruled = {r for r in OPEN | ADMIN | APPROVER | ANY_USER_WRITE if r[0] != "GET"}
+    assert writes == ruled

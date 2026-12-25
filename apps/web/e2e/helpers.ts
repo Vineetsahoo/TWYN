@@ -37,7 +37,7 @@ export async function callApi(request: APIRequestContext, username: string, meth
  * twin and promoted; a `custom_script` can't be twin-tested, so it waits for a human.
  */
 export async function decidedIncident(request: APIRequestContext, actionType: "scale" | "custom_script", service: string) {
-  const inc = await (await request.post(`${API}/api/v1/incidents`, { data: { service, cluster: "prod-eu-1", severity: "P2" } })).json();
+  const inc = await (await request.post(`${API}/api/v1/incidents`, { headers: AGENT, data: { service, cluster: "prod-eu-1", severity: "P2" } })).json();
   const prop = await (
     await request.post(`${API}/api/v1/incidents/${inc.id}/proposals`, {
       headers: AGENT,

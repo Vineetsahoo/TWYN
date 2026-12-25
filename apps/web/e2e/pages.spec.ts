@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { callApi, decidedIncident, signedIn, signIn } from "./helpers";
+import { AGENT, callApi, decidedIncident, signedIn, signIn } from "./helpers";
 
 const PAGES: [path: string, heading: string][] = [
   ["/", "Overview"],
@@ -13,7 +13,9 @@ const PAGES: [path: string, heading: string][] = [
   ["/policy", "Policy"],
   ["/metrics", "Metrics"],
   ["/cluster", "Cluster explorer"],
+  ["/users", "Users"],
 ];
+const ADMIN_ONLY: Record<string, string> = { "/cluster": "Cluster explorer is for admins", "/users": "Users are managed by admins" };
 
 /** Uncaught errors, console errors and failed API calls while the page is used. */
 function watch(page: Page) {
@@ -32,8 +34,7 @@ test.describe("every page", () => {
       const problems = watch(page);
       for (const [path, heading] of PAGES) {
         await page.goto(path);
-        const blocked = path === "/cluster" && role !== "admin";
-        await expect(h1(page)).toContainText(blocked ? "Cluster explorer is for admins" : heading);
+        await expect(h1(page)).toContainText((role !== "admin" && ADMIN_ONLY[path]) || heading);
         await expect(page.getByText("Cannot reach the Twyn API")).toHaveCount(0);
         await page.waitForLoadState("networkidle");
       }
@@ -178,7 +179,7 @@ test.describe("incidents", () => {
     await signedIn(page, "approver");
     await page.goto("/incidents");
     await expect(page.getByRole("status").filter({ hasText: "Live" })).toBeVisible();
-    const inc = await (await request.post("http://localhost:8765/api/v1/incidents", { data: { service: "live-svc", cluster: "prod-eu-1" } })).json();
+    const inc = await (await request.post("http://localhost:8765/api/v1/incidents", { headers: AGENT, data: { service: "live-svc", cluster: "prod-eu-1" } })).json();
     await page.getByText(inc.id).first().click();
     await page.getByRole("button", { name: "Cancel remediation" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Cancel remediation" }).click();

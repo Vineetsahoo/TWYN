@@ -61,7 +61,7 @@ def test_simulator_turns_a_new_incident_into_a_proposal(events):
             i.status = IncidentStatus.RESOLVED
             store.update_incident(i)
     body = {"service": "svc", "cluster": "prod-eu-1"}
-    iid = client.post("/api/v1/incidents", json=body).json()["id"]
+    iid = client.post("/api/v1/incidents", json=body, headers=auth()).json()["id"]
     asyncio.run(sim.LifecycleSimulator()._advance_diagnosing_incidents("2026-01-01T00:00:00Z"))
     inc = store.get_incident(iid)
     assert inc.status == IncidentStatus.PROPOSAL_READY
@@ -103,13 +103,12 @@ def test_only_escalations_past_the_sla_are_overdue():
     d = store.get_decision("dec-002")
     at = datetime.fromisoformat(d.decided_at)
     sla = store.get_policy().escalation_sla_minutes
+
     def overdue(m):
-        return (
-            "dec-002"
-            in {  # noqa: E731
-                x.id for x, _ in sla_worker.overdue_escalations(at + timedelta(minutes=m))
-            }
-        )
+        return "dec-002" in {  # noqa: E731
+            x.id for x, _ in sla_worker.overdue_escalations(at + timedelta(minutes=m))
+        }
+
     assert not overdue(sla - 1) and overdue(sla)
 
 
@@ -338,7 +337,8 @@ def test_seeding_never_happens_in_production(monkeypatch):
 
 
 def test_seed_if_empty_keeps_existing_data():
-    client.post("/api/v1/incidents", json={"service": "mine", "cluster": "prod-eu-1"})
+    body = {"service": "mine", "cluster": "prod-eu-1"}
+    assert client.post("/api/v1/incidents", json=body, headers=auth()).status_code == 201
     assert seed.seed_if_empty() is False
     assert any(i.service == "mine" for i in store.all_incidents())
 

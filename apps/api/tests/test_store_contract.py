@@ -16,7 +16,7 @@ from app.db.memory import MemoryStore
 from app.db.sql import SqlStore
 from app.db.store import run_migrations
 from app.models.audit import AuditEntry
-from app.models.auth import User
+from app.models.auth import User, UserRole
 from app.models.decision import Decision
 from app.models.dry_run import DryRunResult
 from app.models.incident import Incident
@@ -221,7 +221,7 @@ def test_locks(s):
     assert s.get_lock_owner("k") is None and s.acquire_lock("k", "b", 60), "expired"
 
 
-@pytest.mark.parametrize("what", ["lock", "page"])
+@pytest.mark.parametrize("what", ["lock", "page", "token"])
 def test_only_one_of_many_racing_callers_wins(s, what):
     if "sqlite" in getattr(s, "url", ""):
         pytest.skip("SQLite serialises writers with file locks; Postgres is the real target")
@@ -229,8 +229,12 @@ def test_only_one_of_many_racing_callers_wins(s, what):
 
     def go(n):
         start.wait()
-        won = s.acquire_lock("k", f"o{n}", 60) if what == "lock" else s.mark_paged("d", "now")
-        if won:
+        claim = {
+            "lock": lambda: s.acquire_lock("k", f"o{n}", 60),
+            "page": lambda: s.mark_paged("d", "now"),
+            "token": lambda: s.revoke_token("j", 4102444800),
+        }
+        if claim[what]():
             wins.append(n)
 
     threads = [threading.Thread(target=go, args=(n,)) for n in range(8)]
@@ -241,8 +245,25 @@ def test_only_one_of_many_racing_callers_wins(s, what):
     assert len(wins) == 1
 
 
+def test_accounts(s):
+    for n in ("bo", "al"):
+        s.add_user(User(id=f"u-{n}", username=n, displayName=n, role="viewer"), "hash")
+    assert [u.username for u in s.list_users()] == ["al", "bo"]
+    assert s.is_user_active("u-al") and not s.is_user_active("nobody")
+    s.set_user_active("u-al", False)
+    s.link_sso_identity("u-al", "idp|1")
+    s.end_user_sessions("u-al", 123.5)
+    # Editing the user must not quietly reactivate them, unlink them or revive old sessions.
+    s.add_user(s.get_user("u-al").model_copy(update={"role": UserRole.APPROVER}))
+    assert not s.is_user_active("u-al") and s.sessions_valid_after("u-al") == 123.5
+    assert s.get_user_by_sso_identity("idp|1").role.value == "approver"
+    assert s.is_user_active("u-bo") and s.sessions_valid_after("u-bo") == 0
+    assert s.get_user_by_sso_identity("idp|2") is None
+
+
 def test_sessions(s):
-    s.revoke_token("j", 4102444800)
+    assert s.revoke_token("j", 4102444800) is True
+    assert s.revoke_token("j", 4102444800) is False, "single-use codes rely on this"
     assert s.is_token_revoked("j") and not s.is_token_revoked("other")
 
 

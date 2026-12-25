@@ -108,7 +108,7 @@ describe("helpers", () => {
     expect(navFor("/twin/fidelity")?.label).toBe("Twin fidelity");
     expect(navFor("/incidents/inc-1")?.label).toBe("Incidents");
     expect(navFor("/incidentsX")).toBeUndefined();
-    expect(NAV.filter((n) => n.adminOnly).map((n) => n.to)).toEqual(["/cluster"]);
+    expect(NAV.filter((n) => n.adminOnly).map((n) => n.to)).toEqual(["/cluster", "/users"]);
   });
   it("knows what each role may do", () => {
     const u = (role: string) => ({ role }) as User;
