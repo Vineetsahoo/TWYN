@@ -25,4 +25,7 @@ if _url:
 
 @pytest.fixture(autouse=True)
 def setup_store():
+    from app.api.v1 import auth
+
+    auth._failures.clear()
     seed_all()

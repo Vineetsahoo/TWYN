@@ -63,6 +63,7 @@ def create_access_token(user: User) -> str:
         "username": user.username,
         "role": user.role.value,
         "exp": int(expire.timestamp()),
+        "iat": datetime.now(timezone.utc).timestamp(),
         "jti": uuid.uuid4().hex,
     }
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=ALGORITHM)
@@ -84,6 +85,11 @@ def decode_token(token: str) -> TokenPayload:
         )
     except JWTError as e:
         raise _unauthorized(f"Invalid token: {e}")
+
+
+def token_issued_at(token: str) -> float:
+    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
+    return float(payload.get("iat") or 0)
 
 
 def token_id(token: str) -> tuple[str | None, float]:

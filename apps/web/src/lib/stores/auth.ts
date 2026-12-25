@@ -9,6 +9,8 @@ interface AuthState {
   user: User | null;
   init: () => Promise<void>;
   login: (username: string, password: string) => Promise<User>;
+  /** Signs in with a token from single sign-on or a password change. */
+  adoptToken: (token: string) => Promise<User>;
   /** Demo convenience: sign in again as the built-in user for a role. */
   switchRole: (role: UserRole) => Promise<void>;
   logout: () => void;
@@ -35,6 +37,19 @@ export const useAuth = create<AuthState>((set, get) => ({
     const user = await api.auth.me();
     set({ status: "signed-in", user });
     return user;
+  },
+
+  adoptToken: async (token) => {
+    setAuthToken(token);
+    try {
+      const user = await api.auth.me();
+      set({ status: "signed-in", user });
+      return user;
+    } catch (e) {
+      setAuthToken(null);
+      set({ status: "signed-out", user: null });
+      throw e;
+    }
   },
 
   switchRole: async (role) => {

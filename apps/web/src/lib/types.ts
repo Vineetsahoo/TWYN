@@ -144,7 +144,8 @@ export type AuditEntityType =
   | "dry_run"
   | "decision"
   | "promotion"
-  | "policy_change";
+  | "policy_change"
+  | "user";
 
 export interface AuditEntry {
   id: string;
@@ -189,12 +190,27 @@ export interface User {
   clusters: string[];
 }
 
+/** null means not measured yet. noGate comes only from the benchmark harness. */
+/** A user as an admin sees it, on the Users page. */
+export interface ManagedUser extends User {
+  active: boolean;
+}
+
+export interface SsoConfig {
+  enabled: boolean;
+  providerName: string;
+}
+
 export interface MttrMetrics {
-  noGateMinutes: number;
-  approvalGateMinutes: number;
-  twynGateMinutes: number;
-  overallMinutes: number;
+  noGateMinutes: number | null;
+  approvalGateMinutes: number | null;
+  twynGateMinutes: number | null;
+  overallMinutes: number | null;
   sampleCount: number;
+  twynGateSamples?: number;
+  approvalGateSamples?: number;
+  /** live | benchmark | live+benchmark | none */
+  source?: string;
 }
 
 export interface BadPromotionRateMetrics {
@@ -207,8 +223,10 @@ export interface BadPromotionRateMetrics {
 export interface AttackCatchRateMetrics {
   totalAttacksSimulated: number;
   caughtByTwin: number;
-  catchRatePercentage: number;
+  catchRatePercentage: number | null;
+  /** evaluation_harness once the benchmark has run, otherwise not_measured */
   mode: string;
+  generatedAt?: string | null;
 }
 
 export interface HumanInterruptionMetrics {

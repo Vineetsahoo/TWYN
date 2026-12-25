@@ -17,11 +17,13 @@ import type {
   FixProposal,
   HumanInterruptionMetrics,
   Incident,
+  ManagedUser,
   MttrMetrics,
   Policy,
   PolicyVersion,
   PolicyWeights,
   Promotion,
+  SsoConfig,
   TwinFidelitySnapshot,
   TwinStatus,
   User,
@@ -89,7 +91,7 @@ async function raw(path: string, options: RequestInit = {}): Promise<Response> {
     } catch {
       /* not JSON */
     }
-    if (res.status === 401 && authToken && !path.startsWith("/api/v1/auth/login")) {
+    if (res.status === 401 && authToken && !path.startsWith("/api/v1/auth/login") && !path.startsWith("/api/v1/auth/password")) {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     throw new ApiError(res.status, detail);
@@ -116,6 +118,7 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s ? `?${s}` : "";
 };
 
+type Token = { accessToken: string; tokenType: string; expiresIn: number };
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
 
@@ -128,12 +131,30 @@ export const api = {
 
   auth: {
     login: (username: string, password: string) =>
-      request<{ accessToken: string; tokenType: string; expiresIn: number }>("/api/v1/auth/login", {
+      request<Token>("/api/v1/auth/login", {
         method: "POST",
         ...json({ username, password }),
       }),
     me: () => request<User>("/api/v1/auth/me"),
     logout: () => request<{ message: string }>("/api/v1/auth/logout", { method: "POST" }),
+    ssoConfig: () => request<SsoConfig>("/api/v1/auth/sso/config"),
+    /** Where the browser goes to start single sign-on; the API sends it on to the provider. */
+    ssoLoginUrl: (returnTo: string) => `${API_BASE_URL}/api/v1/auth/sso/login${qs({ returnTo })}`,
+    /** Trades the one-time code from the SSO callback for a session token. */
+    ssoExchange: (code: string) => request<Token>("/api/v1/auth/sso/exchange", { method: "POST", ...json({ code }) }),
+    /** Ends every session of yours, so the reply carries a fresh token. */
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<Token>("/api/v1/auth/password", { method: "POST", ...json({ currentPassword, newPassword }) }),
+  },
+
+  users: {
+    list: () => request<ManagedUser[]>("/api/v1/users"),
+    create: (body: { username: string; displayName: string; role: string; clusters: string[]; password?: string; generatePassword?: boolean }) =>
+      request<{ user: ManagedUser; password: string | null }>("/api/v1/users", { method: "POST", ...json(body) }),
+    update: (id: string, body: Partial<{ displayName: string; role: string; clusters: string[]; active: boolean }>) =>
+      request<ManagedUser>(`/api/v1/users/${encodeURIComponent(id)}`, { method: "PATCH", ...json(body) }),
+    resetPassword: (id: string, body: { password?: string; generate?: boolean }) =>
+      request<{ password: string | null }>(`/api/v1/users/${encodeURIComponent(id)}/password`, { method: "POST", ...json(body) }),
   },
 
   incidents: {

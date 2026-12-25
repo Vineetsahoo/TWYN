@@ -36,6 +36,9 @@ class MemoryStore(BaseStore):
         self.tfs_history: list[TwinFidelitySnapshot] = []
         self.users: dict[str, User] = {}
         self._password_hashes: dict[str, str] = {}
+        self._inactive: set[str] = set()
+        self._sso: dict[str, str] = {}  # subject -> user id
+        self._valid_after: dict[str, float] = {}
         self._revoked: dict[str, float] = {}
         self._locks: dict[str, tuple[str, float]] = {}
         self._paged: set[str] = set()
@@ -157,11 +160,37 @@ class MemoryStore(BaseStore):
     def count_users(self) -> int:
         return len(self.users)
 
+    def list_users(self) -> list[User]:
+        return sorted((self._copy(u) for u in self.users.values()), key=lambda u: u.username)
+
+    def set_user_active(self, user_id: str, active: bool) -> None:
+        (self._inactive.discard if active else self._inactive.add)(user_id)
+
+    def is_user_active(self, user_id: str) -> bool:
+        return user_id in self.users and user_id not in self._inactive
+
+    def link_sso_identity(self, user_id: str, subject: str) -> None:
+        self._sso[subject] = user_id
+
+    def get_user_by_sso_identity(self, subject: str) -> Optional[User]:
+        uid = self._sso.get(subject)
+        return self.get_user(uid) if uid else None
+
+    def end_user_sessions(self, user_id: str, before: float) -> None:
+        self._valid_after[user_id] = before
+
+    def sessions_valid_after(self, user_id: str) -> float:
+        return self._valid_after.get(user_id, 0.0)
+
     # ── Sessions ──
-    def revoke_token(self, jti: str, expires_at: float) -> None:
+    def revoke_token(self, jti: str, expires_at: float) -> bool:
         now = time.time()
-        self._revoked = {k: v for k, v in self._revoked.items() if v > now}
-        self._revoked[jti] = expires_at
+        with self._mutex:
+            self._revoked = {k: v for k, v in self._revoked.items() if v > now}
+            if jti in self._revoked:
+                return False
+            self._revoked[jti] = expires_at
+            return True
 
     def is_token_revoked(self, jti: str) -> bool:
         return jti in self._revoked

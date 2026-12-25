@@ -82,7 +82,9 @@ def test_websocket_closes_on_logout():
 
 def _incident_on(cluster: str) -> str:
     res = client.post(
-        "/api/v1/incidents", json={"service": "svc", "cluster": cluster, "severity": "P3"}
+        "/api/v1/incidents",
+        json={"service": "svc", "cluster": cluster, "severity": "P3"},
+        headers=auth("admin"),
     )
     assert res.status_code == 201
     return res.json()["id"]
@@ -342,3 +344,35 @@ def test_agent_reports_steps_and_a_proposal(monkeypatch):
     detail = client.get(f"/api/v1/incidents/{inc}", headers=auth("admin")).json()
     assert detail["status"] == "proposal_ready"
     assert detail["diagnosis"]["reasoningTrace"][0]["observation"] == "OOMKilled"
+
+
+# ── Recovery after a restart ──
+
+
+def test_abandoned_dry_run_is_freed():
+    proposal = store.get_proposal("prop-009")
+    incident = store.get_incident("inc-009")
+    key = asyncio.run(remediation.begin(proposal, incident, store.get_user_by_username("approver")))
+    # The replica dies here: no job, and the lock eventually expires.
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == []  # lock still held
+    store.release_lock(key, promotion_service.fix_owner(proposal))
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == ["inc-009"]
+    assert store.get_incident("inc-009").status.value == "proposal_ready"
+    assert "dry_run.abandoned" in {a.action for a in store.all_audit_entries("dry_run")}
+
+
+def test_seeded_dry_run_without_a_start_record_is_left_alone():
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == []
+    assert store.get_incident("inc-003").status.value == "dry_running"
+
+
+def test_opening_incidents_needs_the_agent_token_or_an_operator(monkeypatch):
+    body = {"service": "svc", "cluster": "prod-eu-1", "severity": "P3"}
+    assert client.post("/api/v1/incidents", json=body).status_code == 401
+    assert client.post("/api/v1/incidents", json=body, headers=auth("viewer")).status_code == 403
+    monkeypatch.setenv("TWYN_AGENT_TOKEN", "alert-hook")
+    hook = {"X-Twyn-Agent-Token": "alert-hook"}
+    assert client.post("/api/v1/incidents", json=body, headers=hook).status_code == 201
+    # An approver only opens incidents on their own clusters
+    other = {**body, "cluster": "prod-us-1"}
+    assert client.post("/api/v1/incidents", json=other, headers=auth("approver")).status_code == 403

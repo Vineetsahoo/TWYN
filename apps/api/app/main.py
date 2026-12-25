@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 1. Storage (Postgres when TWYN_DATABASE_URL is set) and demo data in an empty store
     init_store()
     seed_if_empty()
+    await remediation.recover_abandoned_dry_runs()
 
     # 2. Event bus (Redis when TWYN_REDIS_URL is set) and the WebSocket fan-out
     await event_bus.start()
