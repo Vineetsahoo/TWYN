@@ -68,6 +68,6 @@ def cosine_similarity(a: dict[str, float], b: dict[str, float]) -> float:
     dot = sum(a.get(k, 0.0) * b.get(k, 0.0) for k in keys)
     na = math.sqrt(sum(v * v for v in a.values()))
     nb = math.sqrt(sum(v * v for v in b.values()))
-    if na == 0 or nb == 0:
-        return 0.0
+    if na == 0 or nb == 0 or not (math.isfinite(na) and math.isfinite(nb)):
+        return 0.0  # nothing to compare, or an infinite rate: unmeasurable, so not trusted
     return max(0.0, min(1.0, dot / (na * nb)))

@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "e2e": "playwright test",
     "build:demo": "tsc && VITE_DEMO=1 VITE_API_BASE_URL=https://api.twyn.demo VITE_WS_URL=wss://api.twyn.demo vite build --base ./ --outDir dist-demo"
   },
@@ -37,6 +38,7 @@
     "@vitejs/plugin-react": "^4.3.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.6.3",
-    "vite": "^5.4.9"
+    "vite": "^5.4.9",
+    "vitest": "^3.2.7"
   }
 }

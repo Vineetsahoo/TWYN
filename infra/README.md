@@ -14,7 +14,9 @@ infra/
 │   ├── traffic/              # Synthetic traffic (users in prod, replay in the twin)
 │   └── twin-isolation/       # NetworkPolicies fencing in the twin + check.sh to prove it
 ├── chaos/inject.sh           # crashloop | oom | cpu | heal
-└── tests/e2e_dry_run.py      # Real dry-run against both clusters (runs in CI)
+└── tests/
+    ├── test_infra.py         # Manifests, isolation rules and scripts; needs no cluster
+    └── e2e_dry_run.py        # Real dry-run against both clusters (runs in CI)
 ```
 
 ## Run it locally
@@ -34,6 +36,9 @@ python ../../infra/tests/e2e_dry_run.py        # or: uvicorn app.main:app --port
 
 `infra/kind/down.sh` deletes both clusters.
 
+Without Docker you can still check the manifests, the isolation rules and the scripts:
+`pip install -e "apps/api[dev]" && pytest infra/tests`.
+
 ## How the twin plugs into the API
 
 The API talks to the twin only through three contracts in
@@ -43,8 +48,8 @@ or `kube` (the real clusters).
 
 | Contract | Used by | Real version (`kube`) |
 |---|---|---|
-| `DryRunner.run_dry_run(proposal, tfs) → DryRunResult` | `POST /api/v1/proposals/{id}/dry-run` | Copies the deployment from production to the twin so the twin shows the incident, watches it, applies the fix (restart, rollback, scale or patch config), waits for the rollout, watches again and classifies the result (`app/twin/outcome.py`) |
-| `FidelitySource.sample() → FidelityInputs`, `resync()` | TFS loop, `POST /api/v1/twin/resync` | Traffic similarity from both Prometheus servers, config parity by comparing deployment specs, data freshness from a lag metric or the last resync, stability from twin nodes and system pods |
+| `DryRunner.run_dry_run(proposal, tfs) → DryRunResult` | `POST /api/v1/proposals/{id}/dry-run` | Copies the deployment and the ConfigMaps it uses from production to the twin so the twin shows the incident, watches it, applies the fix (restart, rollback, scale or patch config), waits for the rollout, watches again and classifies the result (`app/twin/outcome.py`) |
+| `FidelitySource.sample() → FidelityInputs`, `resync()` | TFS loop, `POST /api/v1/twin/resync` | Traffic similarity from both Prometheus servers, config parity by comparing deployment specs and the ConfigMaps they use, data freshness from a lag metric or the last resync, stability from twin nodes and system pods |
 | `ClusterReader` | `GET /api/v1/clusters/...` (read-only) | Nodes, deployments, pods and events of either cluster |
 
 Rules the real twin follows:

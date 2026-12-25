@@ -195,8 +195,14 @@ def apply_action(apps: Any, core: Any, proposal: FixProposal, default_namespace:
         replicas = p.get("targetReplicas", p.get("replicas"))
         if replicas is None:
             raise UnsupportedActionError("scale needs 'targetReplicas'")
-        apps.patch_namespaced_deployment_scale(name, ns, {"spec": {"replicas": int(replicas)}})
-        return f"scale deployment/{name} --replicas={int(replicas)}"
+        try:
+            count = int(replicas)
+        except (TypeError, ValueError):
+            count = -1
+        if count < 0:
+            raise UnsupportedActionError(f"targetReplicas must be 0 or more, not {replicas!r}")
+        apps.patch_namespaced_deployment_scale(name, ns, {"spec": {"replicas": count}})
+        return f"scale deployment/{name} --replicas={count}"
 
     if kind == ActionType.ROLLBACK_DEPLOYMENT:
         if p.get("image"):
@@ -287,6 +293,50 @@ def sync_from_prod(prod_apps: Any, twin_apps: Any, name: str, ns: str) -> None:
     replace_template(twin_apps, name, ns, template, prod.spec.replicas)
 
 
+def config_map_names(node: Any) -> set[str]:
+    """Every ConfigMap a serialised pod spec refers to (envFrom, env and volumes)."""
+    if isinstance(node, list):
+        return set().union(*(config_map_names(x) for x in node))
+    if not isinstance(node, dict):
+        return set()
+    names = {
+        ref["name"]
+        for k in ("configMapRef", "configMapKeyRef", "configMap")
+        if isinstance(ref := node.get(k), dict) and ref.get("name")
+    }
+    return names.union(*(config_map_names(v) for v in node.values()))
+
+
+def _copy_config_map(twin_core: Any, cm: Any, ns: str) -> None:
+    """Make one twin ConfigMap equal to production's. A patch would leave extra keys behind."""
+    body = {
+        "metadata": {"name": cm.metadata.name},
+        "data": cm.data or {},
+        "binaryData": cm.binary_data or {},
+    }
+    try:
+        twin_core.replace_namespaced_config_map(cm.metadata.name, ns, body)
+    except Exception as e:
+        if getattr(e, "status", None) != 404:
+            raise
+        twin_core.create_namespaced_config_map(ns, body)
+
+
+def sync_config_of(prod_apps: Any, prod_core: Any, twin_core: Any, name: str, ns: str) -> None:
+    """Copy the ConfigMaps a deployment uses, so an earlier dry-run's edits can't leak into this
+    one and make half a fix look like a whole one."""
+    prod = prod_apps.read_namespaced_deployment(name, ns)
+    template = prod_apps.api_client.sanitize_for_serialization(prod.spec.template)
+    for cm_name in sorted(config_map_names(template)):
+        try:
+            cm = prod_core.read_namespaced_config_map(cm_name, ns)
+        except Exception as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            continue  # production doesn't have it either
+        _copy_config_map(twin_core, cm, ns)
+
+
 SYNCED_AT = "twyn.dev/synced-at"
 
 
@@ -301,14 +351,7 @@ def resync_namespace(
     for cm in prod_core.list_namespaced_config_map(ns).items:
         if cm.metadata.name == "kube-root-ca.crt":
             continue
-        try:
-            twin_core.patch_namespaced_config_map(cm.metadata.name, ns, {"data": cm.data or {}})
-        except Exception as e:
-            if getattr(e, "status", None) != 404:
-                raise
-            twin_core.create_namespaced_config_map(
-                ns, {"metadata": {"name": cm.metadata.name}, "data": cm.data or {}}
-            )
+        _copy_config_map(twin_core, cm, ns)
     twin_names = {d.metadata.name for d in twin_apps.list_namespaced_deployment(ns).items}
     synced = 0
     for d in prod_apps.list_namespaced_deployment(ns).items:
@@ -319,13 +362,15 @@ def resync_namespace(
     return synced
 
 
-def comparable_template(api_client: Any, dep: Any) -> Any:
-    """The parts of a deployment that should match between prod and twin."""
+def comparable_template(api_client: Any, dep: Any, config_maps: dict[str, Any]) -> Any:
+    """The parts of a deployment that should match between prod and twin, with the contents of
+    the ConfigMaps it uses (``config_maps`` is name -> contents)."""
     spec = api_client.sanitize_for_serialization(dep.spec.template.spec)
-    return [
-        {k: c.get(k) for k in ("name", "image", "command", "args", "env", "resources")}
+    containers = [
+        {k: c.get(k) for k in ("name", "image", "command", "args", "env", "envFrom", "resources")}
         for c in spec.get("containers", [])
     ]
+    return containers, {n: config_maps.get(n) for n in config_map_names(spec)}
 
 
 # ── DryRunner ───────────────────────────────────────────────────────────────────────────
@@ -416,9 +461,11 @@ class KubeDryRunner:
             try:
                 apps, core = self.k.apps(self.s.twin_cluster), self.k.core(self.s.twin_cluster)
                 if self.s.sync_before_dry_run:
-                    await asyncio.to_thread(
-                        sync_from_prod, self.k.apps(self.s.prod_cluster), apps, name, ns
-                    )
+                    prod_apps = self.k.apps(self.s.prod_cluster)
+                    prod_core = self.k.core(self.s.prod_cluster)
+                    # Config first: pods read it when the synced template starts them.
+                    await asyncio.to_thread(sync_config_of, prod_apps, prod_core, core, name, ns)
+                    await asyncio.to_thread(sync_from_prod, prod_apps, apps, name, ns)
                     # A broken release never finishes rolling out, so don't wait the full time.
                     await self._wait_rollout(name, ns, min(self.s.settle_timeout_s, 60.0))
                 await self._wait_for_incident(name, ns)
@@ -474,6 +521,10 @@ class KubeFidelitySource:
             return 0.0
         return round(cosine_similarity(prod, twin), 3)
 
+    def _config_maps(self, cluster: str) -> dict[str, Any]:
+        found = self.k.core(cluster).list_namespaced_config_map(self.s.namespace).items
+        return {c.metadata.name: (c.data or {}, c.binary_data or {}) for c in found}
+
     def _config_parity(self) -> float:
         prod_apps, twin_apps = self.k.apps(self.s.prod_cluster), self.k.apps(self.s.twin_cluster)
         prod = {
@@ -484,12 +535,14 @@ class KubeFidelitySource:
         }
         if not prod:
             return 0.0
+        prod_config = self._config_maps(self.s.prod_cluster)
+        twin_config = self._config_maps(self.s.twin_cluster)
         same = sum(
             1
             for n, d in prod.items()
             if n in twin
-            and comparable_template(prod_apps.api_client, d)
-            == comparable_template(twin_apps.api_client, twin[n])
+            and comparable_template(prod_apps.api_client, d, prod_config)
+            == comparable_template(twin_apps.api_client, twin[n], twin_config)
         )
         return round(same / len(prod), 3)
 
