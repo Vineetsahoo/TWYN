@@ -19,9 +19,11 @@ from app.api.deps import (
 from app.api.v1.proposals import AgentCaller, agent_or_operator
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User, UserRole
+from app.models.decision import DecidedBy, Verdict
 from app.models.incident import Incident, IncidentStatus, Severity, TriggerSource
 from app.core.events import event_bus
 from app.db.store import store
+from app.services.audit import try_write_audit
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -140,6 +142,29 @@ async def cancel_incident(
     before = incident.model_dump(by_alias=True)
     incident.status = IncidentStatus.REJECTED
     store.update_incident(incident)
+
+    # A fix waiting for approval must not be approvable any more.
+    proposals = {p.id for p in store.list_proposals_for_incident(incident.id)}
+    for d in store.all_decisions():
+        if d.proposal_id in proposals and d.verdict == Verdict.ESCALATED:
+            closed = d.model_copy(
+                update={
+                    "verdict": Verdict.REJECTED,
+                    "decided_by": DecidedBy(userId=current_user.id),
+                    "reason": f"Remediation cancelled by {current_user.display_name}",
+                    "decided_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            store.update_decision(closed)
+            try_write_audit(
+                AuditEntityType.DECISION,
+                d.id,
+                "decision.cancelled",
+                current_user,
+                before=d.model_dump(by_alias=True),
+                after=closed.model_dump(by_alias=True),
+            )
+            await event_bus.publish("decision.made", closed.model_dump(by_alias=True))
 
     now_iso = datetime.now(timezone.utc).isoformat()
     store.add_audit_entry(

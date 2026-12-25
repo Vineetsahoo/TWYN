@@ -22,6 +22,7 @@ from app.models.twin import TwinFidelitySnapshot
 from app.services import promotion, remediation
 from app.services.decision_gate import make_decision
 from app.services.promotion import PromotionRefused, RecordOnlyApplier
+from app.twin.fake import FakeDryRunner
 from tests.utils import auth, client
 
 LOCK = "deploy:prod-eu-1/production/analytics-collector"
@@ -190,6 +191,67 @@ def test_applying_fails(applier, twin):
     promo = store.list_promotions()[0]
     assert promo.status.value == "failed" and status() == IncidentStatus.FAILED
     assert store.all_audit_entries("promotion")[0].action == "promotion.failed"
+    assert store.get_lock_owner(LOCK) is None
+
+
+# ── Ways an unverified fix used to get through ──
+
+
+def dry_run_009():
+    assert dry_run().status_code == 200
+    return status()
+
+
+def test_a_twin_that_was_never_measured_is_not_trusted(monkeypatch):
+    monkeypatch.setattr(store.target, "get_latest_tfs", lambda: None)
+    assert dry_run_009() != IncidentStatus.PROMOTED
+
+
+def test_cancelling_during_a_dry_run_stops_the_promotion(monkeypatch):
+    class CancelledMeanwhile(FakeDryRunner):
+        async def run_dry_run(self, proposal, current_tfs):
+            res = client.post("/api/v1/incidents/inc-009/cancel", headers=auth("approver"))
+            assert res.status_code == 200
+            return await super().run_dry_run(proposal, current_tfs)
+
+    monkeypatch.setattr(remediation, "get_dry_runner", CancelledMeanwhile)
+    assert dry_run_009() != IncidentStatus.PROMOTED
+
+
+def test_blocking_an_action_type_applies_to_waiting_proposals():
+    kind = store.get_proposal("prop-009").action_type.value
+    body = {"escalationSlaMinutes": 15, "nonTwinnableActionTypes": [kind]}
+    res = client.put("/api/v1/policies/escalation-rules", json=body, headers=auth())
+    assert res.status_code == 200
+    assert dry_run_009() != IncidentStatus.PROMOTED
+
+
+def test_weights_must_add_up_to_one():
+    w = dict.fromkeys(("traffic", "configParity", "dataFreshness", "stability"), 1)
+    res = client.put("/api/v1/policies/weights", json={"weights": w}, headers=auth())
+    assert res.status_code == 422, "a twin at 0.3 on every signal now scores 1.0"
+
+
+def test_a_cancelled_fix_cannot_be_approved_later(applier):
+    """Cancelling while it waits for approval also takes it off the approval queue."""
+    incident = store.get_proposal(store.get_decision("dec-002").proposal_id).incident_id
+    res = client.post(f"/api/v1/incidents/{incident}/cancel", headers=auth("approver"))
+    assert res.status_code == 200
+    res = client.post("/api/v1/decisions/dec-002/approve", headers=auth("approver"))
+    assert res.status_code == 400 and applier.calls == []
+    assert store.all_audit_entries("decision")[0].action == "decision.cancelled"
+
+
+def test_cancelling_is_not_undone_by_a_dry_run_that_then_crashes(monkeypatch):
+    class Crashes:
+        async def run_dry_run(self, proposal, current_tfs):
+            client.post("/api/v1/incidents/inc-009/cancel", headers=auth("approver"))
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(remediation, "get_dry_runner", Crashes)
+    with pytest.raises(RuntimeError):
+        dry_run()
+    assert status() == IncidentStatus.REJECTED
     assert store.get_lock_owner(LOCK) is None
 
 

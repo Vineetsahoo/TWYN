@@ -26,7 +26,8 @@ def make_decision(
     """Run the decision gate logic and return a Decision record."""
 
     # Non-twinnable → always escalate (PRD §11 edge case #7)
-    if not proposal.twinnable:
+    # The policy is read now, not when the proposal was made: it may have changed since.
+    if not proposal.twinnable or proposal.action_type.value in policy.non_twinnable_action_types:
         return Decision(
             id=decision_id,
             proposalId=proposal.id,
