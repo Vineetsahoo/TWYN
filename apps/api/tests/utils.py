@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
+
+REPO = Path(__file__).resolve().parents[3]
 
 client = TestClient(app)
 
