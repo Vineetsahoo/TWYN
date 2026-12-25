@@ -62,6 +62,32 @@ These let an unverified change through the gate. Today that only writes a record
 | An escalation always blames low fidelity, even when the dry-run failed ("0.92 is below 0.80") | `lib/pipeline.ts`, `IncidentDetailPage.tsx` |
 | An incident that failed before anything was applied says "Applied, then rolled back" | `lib/pipeline.ts` |
 
+## Secrets
+
+GitGuardian scans **every commit** of a pull request, not just the final code. Removing a flagged
+string in a later commit therefore does not turn the check green, so it pays to catch it before
+committing.
+
+**In tests**, never write something that looks like a password next to a password function. Make
+it up at run time: `uuid.uuid4().hex` in Python, `crypto.randomUUID()` in TypeScript.
+
+**Before committing**, run the same scan locally. Once per clone (needs a free GitGuardian account):
+
+```bash
+pip install pre-commit ggshield
+ggshield auth login
+pre-commit install
+```
+
+**When the check fails:**
+
+| It found | Do this |
+|---|---|
+| A real secret | Revoke it at the provider first; this repository is public, so treat it as leaked. Then remove it from the code |
+| A made-up value | On the pull request open the GitGuardian check and choose "Skip: test credential" or "Skip: false positive". That also marks the incident on the dashboard |
+
+Don't rewrite history or turn the check off to get past a made-up value.
+
 ## Not covered
 
 - `oom` and `cpu` faults on real clusters (step 4 of the platform plan).
