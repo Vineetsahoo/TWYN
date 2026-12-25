@@ -1,0 +1,12 @@
+# Optional, once per clone: scan for secrets before a commit exists, with the same engine as the
+# GitGuardian check on pull requests. Setup: docs/team/testing.md, "Secrets".
+repos:
+  - repo: local
+    hooks:
+      - id: ggshield
+        name: GitGuardian secret scan
+        language: python
+        additional_dependencies: ["ggshield==1.57.0"]
+        entry: ggshield secret scan pre-commit
+        pass_filenames: false
+        stages: [pre-commit]
