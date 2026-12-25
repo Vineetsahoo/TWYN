@@ -109,6 +109,9 @@ users = sa.Table(
     sa.Column("id", sa.String(64), primary_key=True),
     sa.Column("username", sa.String(128), nullable=False, unique=True),
     sa.Column("password_hash", sa.String(256), nullable=True),
+    sa.Column("active", sa.Boolean, nullable=False, server_default=sa.true()),
+    sa.Column("sso_subject", sa.String(512), nullable=True, unique=True),
+    sa.Column("sessions_valid_after", sa.Float, nullable=False, server_default="0"),
     sa.Column("doc", Doc, nullable=False),
 )
 policy_versions = sa.Table(
@@ -366,15 +369,46 @@ class SqlStore(BaseStore):
         with self.engine.connect() as c:
             return c.execute(sa.select(sa.func.count()).select_from(users)).scalar_one()
 
+    def list_users(self) -> list[User]:
+        return self._many(User, sa.select(users.c.doc).order_by(users.c.username))
+
+    def set_user_active(self, user_id: str, active: bool) -> None:
+        with self.engine.begin() as c:
+            c.execute(users.update().where(users.c.id == user_id).values(active=active))
+
+    def is_user_active(self, user_id: str) -> bool:
+        with self.engine.connect() as c:
+            row = c.execute(sa.select(users.c.active).where(users.c.id == user_id)).first()
+        return bool(row and row[0])
+
+    def link_sso_identity(self, user_id: str, subject: str) -> None:
+        with self.engine.begin() as c:
+            c.execute(users.update().where(users.c.id == user_id).values(sso_subject=subject))
+
+    def get_user_by_sso_identity(self, subject: str) -> Optional[User]:
+        return self._one(User, users, sso_subject=subject)
+
+    def end_user_sessions(self, user_id: str, before: float) -> None:
+        with self.engine.begin() as c:
+            c.execute(users.update().where(users.c.id == user_id)
+                      .values(sessions_valid_after=before))
+
+    def sessions_valid_after(self, user_id: str) -> float:
+        with self.engine.connect() as c:
+            row = c.execute(sa.select(users.c.sessions_valid_after)
+                            .where(users.c.id == user_id)).first()
+        return float(row[0]) if row else 0.0
+
     # ── Sessions ──
-    def revoke_token(self, jti: str, expires_at: float) -> None:
+    def revoke_token(self, jti: str, expires_at: float) -> bool:
         with self.engine.begin() as c:
             c.execute(revoked_tokens.delete().where(revoked_tokens.c.expires_at < time.time()))
             try:
                 with c.begin_nested():
                     c.execute(revoked_tokens.insert().values(jti=jti, expires_at=expires_at))
+                return True
             except IntegrityError:
-                pass
+                return False
 
     def is_token_revoked(self, jti: str) -> bool:
         with self.engine.connect() as c:

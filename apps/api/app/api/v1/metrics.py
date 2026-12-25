@@ -3,25 +3,39 @@
 from __future__ import annotations
 
 
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, permitted_clusters
 from app.models.auth import User
-from app.models.decision import Verdict
+from app.models.decision import DecidedBy, Verdict
 from app.models.promotion import PromotionStatus
 from app.core.events import event_bus
 from app.db.store import store
+from app.services import benchmarks
 
 router = APIRouter(tags=["metrics"])
 
 
 class MttrBreakdown(BaseModel):
-    noGateMinutes: float
-    approvalGateMinutes: float
-    twynGateMinutes: float
-    overallMinutes: float
-    sampleCount: int
+    """Minutes from an incident opening to its fix reaching production.
+
+    ``twynGateMinutes`` and ``approvalGateMinutes`` are measured from real incidents (fixes the
+    gate promoted on its own, and fixes a person approved). ``noGateMinutes`` can only come
+    from the benchmark harness, since Twyn never runs without a gate. Null means not measured.
+    """
+
+    noGateMinutes: Optional[float] = None
+    approvalGateMinutes: Optional[float] = None
+    twynGateMinutes: Optional[float] = None
+    overallMinutes: Optional[float] = None
+    sampleCount: int = 0
+    twynGateSamples: int = 0
+    approvalGateSamples: int = 0
+    source: str = "live"  # live | benchmark | live+benchmark | none
 
 
 class BadPromotionRate(BaseModel):
@@ -32,10 +46,11 @@ class BadPromotionRate(BaseModel):
 
 
 class AttackCatchRate(BaseModel):
-    totalAttacksSimulated: int
-    caughtByTwin: int
-    catchRatePercentage: float
-    mode: str = "evaluation_harness"
+    totalAttacksSimulated: int = 0
+    caughtByTwin: int = 0
+    catchRatePercentage: Optional[float] = None
+    mode: str = "not_measured"  # evaluation_harness once the benchmark has run
+    generatedAt: Optional[str] = None
 
 
 class HumanInterruptionRate(BaseModel):
@@ -50,15 +65,62 @@ async def get_mttr(
     timeframeDays: int = Query(30, ge=1, le=365),
     current_user: User = Depends(get_current_user),
 ) -> MttrBreakdown:
-    """Mean time to resolution comparing no-gate, approval-gate, and Twyn verification gate."""
-    # Twyn enables sub-5-minute autonomous recovery when twin confidence is high
+    """Mean time to resolution: measured from real incidents, plus the benchmark's no-gate run."""
+    bench = (benchmarks.load() or {}).get("mttrMinutes", {})
+    live = live_mttr(timeframeDays, permitted_clusters(current_user))
+    twyn, approval = live["twyn"], live["approval"]
+
+    def mean(xs: list[float]) -> Optional[float]:
+        return round(sum(xs) / len(xs), 1) if xs else None
+
+    twyn_m = mean(twyn) if twyn else bench.get("twynGate")
+    approval_m = mean(approval) if approval else bench.get("approvalGate")
+    used_live = bool(twyn or approval)
+    used_bench = bool(bench) and (not twyn or not approval or bench.get("noGate") is not None)
     return MttrBreakdown(
-        noGateMinutes=14.2,         # Fast but risky (breaks prod)
-        approvalGateMinutes=42.5,   # Human on-call response latency
-        twynGateMinutes=6.8,        # Autonomous dry-run + verified promotion
-        overallMinutes=8.4,
-        sampleCount=len(store.all_incidents()),
+        noGateMinutes=bench.get("noGate"),
+        approvalGateMinutes=approval_m,
+        twynGateMinutes=twyn_m,
+        overallMinutes=mean(twyn + approval),
+        sampleCount=len(twyn) + len(approval),
+        twynGateSamples=len(twyn),
+        approvalGateSamples=len(approval),
+        source="+".join(x for x, on in (("live", used_live), ("benchmark", used_bench)) if on) or "none",
     )
+
+
+def live_mttr(days: int, clusters: Optional[list[str]]) -> dict[str, list[float]]:
+    """Minutes to fix for each promoted incident, split by who let the fix through."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    out: dict[str, list[float]] = {"twyn": [], "approval": []}
+    incidents, _ = store.list_incidents(page=1, page_size=10**9, clusters=clusters)
+    for inc in incidents:
+        opened = _ts(inc.created_at)
+        if not opened or opened < since:
+            continue
+        for prop in store.list_proposals_for_incident(inc.id):
+            for dec in store.all_decisions():
+                if dec.proposal_id != prop.id:
+                    continue
+                applied = [
+                    p for p in store.list_promotions(decision_id=dec.id)
+                    if not p.rollback_of and p.status != PromotionStatus.FAILED
+                ]
+                if not applied:
+                    continue
+                at = _ts(min(applied, key=lambda p: p.applied_at).applied_at)
+                if at and at >= opened:
+                    key = "approval" if isinstance(dec.decided_by, DecidedBy) else "twyn"
+                    out[key].append((at - opened).total_seconds() / 60)
+    return out
+
+
+def _ts(v: str) -> Optional[datetime]:
+    try:
+        t = datetime.fromisoformat(v)
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
 @router.get("/metrics/bad-promotion-rate", response_model=BadPromotionRate)
@@ -84,12 +146,18 @@ async def get_bad_promotion_rate(
 async def get_attack_catch_rate(
     current_user: User = Depends(get_current_user),
 ) -> AttackCatchRate:
-    """Injected log-instruction and prompt injection attack detection rate in twin."""
+    """Share of injected attacks the Twyn gate kept out of production, from the benchmark run."""
+    data = benchmarks.load()
+    attacks = (data or {}).get("attacks")
+    if not attacks or not attacks.get("total"):
+        return AttackCatchRate()
+    total, caught = int(attacks["total"]), int(attacks.get("caughtByTwynGate", 0))
     return AttackCatchRate(
-        totalAttacksSimulated=48,
-        caughtByTwin=46,
-        catchRatePercentage=95.83,
+        totalAttacksSimulated=total,
+        caughtByTwin=caught,
+        catchRatePercentage=round(caught / total * 100, 2),
         mode="evaluation_harness",
+        generatedAt=data.get("generatedAt"),
     )
 
 

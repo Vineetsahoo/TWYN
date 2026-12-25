@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, CheckSquare, Gauge, LayoutDashboard, ScanEye, ScrollText, ShieldCheck, Siren, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, CheckSquare, Gauge, LayoutDashboard, ScanEye, ScrollText, ShieldCheck, Siren, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -40,7 +40,10 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Administration",
-    items: [{ to: "/cluster", label: "Cluster explorer", icon: Boxes, hint: "Nodes, pods and a read-only console", adminOnly: true }],
+    items: [
+      { to: "/cluster", label: "Cluster explorer", icon: Boxes, hint: "Nodes, pods and a read-only console", adminOnly: true },
+      { to: "/users", label: "Users", icon: Users, hint: "Accounts, roles and cluster access", adminOnly: true },
+    ],
   },
 ];
 

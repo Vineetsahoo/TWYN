@@ -74,9 +74,32 @@ def test_paging_is_claimed_once(sql):
 
 def test_revoked_tokens(sql):
     assert not sql.is_token_revoked("j1")
-    sql.revoke_token("j1", 4102444800)
-    sql.revoke_token("j1", 4102444800)
+    assert sql.revoke_token("j1", 4102444800) is True
+    assert sql.revoke_token("j1", 4102444800) is False  # only the first caller wins
     assert sql.is_token_revoked("j1")
+
+
+def test_user_accounts(sql):
+    from app.db import store as store_mod
+    from app.models.auth import UserRole
+    from app.services import users as svc
+
+    previous = store_mod.store.target
+    store_mod.store.configure(sql)  # the service writes through the global store
+    try:
+        u = svc.create_user(
+            "kim", "Kim", UserRole.VIEWER, ["prod-eu-1"], password="a-long-password"
+        )
+        assert sql.is_user_active(u.id) and [x.username for x in sql.list_users()] == ["kim"]
+        sql.set_user_active(u.id, False)
+        assert not sql.is_user_active(u.id)
+        sql.link_sso_identity(u.id, "https://idp|abc")
+        assert sql.get_user_by_sso_identity("https://idp|abc").id == u.id
+        assert sql.sessions_valid_after(u.id) == 0
+        sql.end_user_sessions(u.id, 1234.5)
+        assert sql.sessions_valid_after(u.id) == 1234.5
+    finally:
+        store_mod.store.configure(previous)
 
 
 def test_migrations_downgrade_cleanly(tmp_path):

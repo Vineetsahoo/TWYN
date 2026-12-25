@@ -146,7 +146,10 @@ cd apps/web && npm run typecheck && npm run e2e   # Playwright: starts the API a
 
 Outside production these demo users are seeded into an empty store with the password
 `demo-password` (change it with `TWYN_DEMO_PASSWORD`). In production (`TWYN_ENV=production`)
-nothing is seeded and the API refuses to start with the development secret key.
+nothing is seeded and the API refuses to start with the development secret key: create the
+first admin with `python -m app.cli create-user --role admin --clusters '*' --generate-password ...`
+and add everyone else on the Users page, or connect an OpenID Connect provider for single
+sign-on. See [docs/ops/control-plane.md](docs/ops/control-plane.md).
 
 ---
 

@@ -9,7 +9,7 @@ import { AlertCircle, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { api, API_BASE_URL } from "@/lib/api";
 import { useAuth } from "@/lib/stores/auth";
-import type { Tone, UserRole } from "@/lib/types";
+import type { SsoConfig, Tone, UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const REDUCED = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -82,8 +82,26 @@ function PipelineReplay() {
   );
 }
 
+type SsoResult = { code?: string; error?: string; returnTo?: string };
+let pendingSso: SsoResult | null = null;
+
+/**
+ * Reads the result the SSO callback left in the address (#sso_code=… or #sso_error=…) and clears it
+ * from the address bar. Kept until used, since React may render the page more than once.
+ */
+function readSsoResult(): SsoResult | null {
+  if (import.meta.env.VITE_DEMO !== "1" && location.hash.includes("sso_")) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(history.state, "", location.pathname + location.search);
+    pendingSso = { code: h.get("sso_code") ?? undefined, error: h.get("sso_error") ?? undefined, returnTo: h.get("returnTo") ?? undefined };
+  }
+  return pendingSso;
+}
+
+const safePath = (p?: string | null) => (p && p.startsWith("/") && !p.startsWith("//") && p !== "/login" ? p : "/");
+
 export function LoginPage() {
-  const { status, login } = useAuth();
+  const { status, login, adoptToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [role, setRole] = useState<UserRole>("approver");
@@ -93,6 +111,47 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<{ ok: boolean; ms?: number } | null>(null);
   const userField = useRef<HTMLInputElement>(null);
+  const [sso, setSso] = useState<SsoConfig | null>(null);
+  const [ssoBusy, setSsoBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.auth
+      .ssoConfig()
+      .then((c) => !cancelled && setSso(c))
+      .catch(() => !cancelled && setSso({ enabled: false, providerName: "" }));
+    const r = readSsoResult();
+    pendingSso = null;
+    if (r?.error) setError(r.error);
+    else if (r?.code) {
+      setBusy(true);
+      setSsoBusy(true);
+      api.auth
+        .ssoExchange(r.code)
+        .then(({ accessToken }) => adoptToken(accessToken))
+        .then((user) => {
+          if (cancelled) return;
+          navigate(safePath(r.returnTo), { replace: true });
+          toast(`Welcome, ${user.displayName.split(" ")[0]}`, "ok");
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setError(e instanceof Error ? e.message : "Single sign-on failed. Try again.");
+          setBusy(false);
+          setSsoBusy(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [adoptToken, navigate]);
+
+  const startSso = () => {
+    if (!sso?.enabled) return;
+    setSsoBusy(true);
+    const from = (location.state as { from?: string } | null)?.from;
+    window.location.assign(api.auth.ssoLoginUrl(safePath(from)));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -154,13 +213,15 @@ export function LoginPage() {
           <h2 className="text-[26px] font-semibold tracking-[-0.02em]">Sign in</h2>
           <p className="mt-1 text-fg-2">Use your organisation account, or a demo account below.</p>
 
-          <Button
-            className="mt-6 h-11 w-full"
-            onClick={() => toast("Single sign-on isn't set up for this workspace yet. Use a demo account for now.", "warn")}
-          >
-            <KeyRound />
-            Continue with single sign-on
+          <Button className="mt-6 h-11 w-full" onClick={startSso} disabled={!sso?.enabled || ssoBusy} aria-describedby="sso-hint">
+            {ssoBusy ? <Loader2 className="animate-spin" /> : <KeyRound />}
+            {sso?.enabled ? `Continue with ${sso.providerName}` : "Continue with single sign-on"}
           </Button>
+          {sso && !sso.enabled && (
+            <p id="sso-hint" className="mt-2 text-[12.5px] text-fg-3">
+              Single sign-on isn't set up for this workspace. An admin can connect any OpenID Connect provider.
+            </p>
+          )}
 
           <div className="my-5 flex items-center gap-3 text-[12.5px] text-fg-3">
             <span className="h-px flex-1 bg-line" />

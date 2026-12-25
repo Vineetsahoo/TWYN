@@ -342,3 +342,23 @@ def test_agent_reports_steps_and_a_proposal(monkeypatch):
     detail = client.get(f"/api/v1/incidents/{inc}", headers=auth("admin")).json()
     assert detail["status"] == "proposal_ready"
     assert detail["diagnosis"]["reasoningTrace"][0]["observation"] == "OOMKilled"
+
+
+# ── Recovery after a restart ──
+
+
+def test_abandoned_dry_run_is_freed():
+    proposal = store.get_proposal("prop-009")
+    incident = store.get_incident("inc-009")
+    key = asyncio.run(remediation.begin(proposal, incident, store.get_user_by_username("approver")))
+    # The replica dies here: no job, and the lock eventually expires.
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == []  # lock still held
+    store.release_lock(key, promotion_service.fix_owner(proposal))
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == ["inc-009"]
+    assert store.get_incident("inc-009").status.value == "proposal_ready"
+    assert "dry_run.abandoned" in {a.action for a in store.all_audit_entries("dry_run")}
+
+
+def test_seeded_dry_run_without_a_start_record_is_left_alone():
+    assert asyncio.run(remediation.recover_abandoned_dry_runs()) == []
+    assert store.get_incident("inc-003").status.value == "dry_running"

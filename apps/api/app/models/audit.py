@@ -15,6 +15,7 @@ class AuditEntityType(str, Enum):
     DECISION = "decision"
     PROMOTION = "promotion"
     POLICY_CHANGE = "policy_change"
+    USER = "user"
 
 
 class AuditActor(BaseModel):

@@ -1,5 +1,8 @@
 """SLA worker: pages on-call when an escalation waits longer than the policy allows.
 
+The same loop also frees incidents whose dry-run was cut off by an API restart
+(``remediation.recover_abandoned_dry_runs``).
+
 Every ``TWYN_SLA_CHECK_SECONDS`` it looks for escalated decisions older than the policy's
 ``escalationSlaMinutes``. Each one is paged exactly once, even with several API replicas,
 because ``store.mark_paged`` lets only one caller claim it.
@@ -125,6 +128,9 @@ class SlaWorker:
         while True:
             try:
                 await check_once()
+                from app.services.remediation import recover_abandoned_dry_runs
+
+                await recover_abandoned_dry_runs()
             except asyncio.CancelledError:
                 raise
             except Exception:

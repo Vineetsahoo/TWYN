@@ -15,8 +15,9 @@ from app.api.v1 import (
     promotions,
     proposals,
     twin,
+    users,
 )
 
 api_router = APIRouter()
-for module in (auth, clusters, incidents, proposals, twin, decisions, promotions, audit, policies, metrics):
+for module in (auth, clusters, incidents, proposals, twin, decisions, promotions, audit, policies, metrics, users):
     api_router.include_router(module.router)

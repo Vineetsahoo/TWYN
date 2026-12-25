@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dot, Kbd } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
 import { CommandPalette, usePalette } from "@/app/CommandPalette";
+import { ChangePasswordDialog } from "@/features/account/ChangePasswordDialog";
 import { NAV_GROUPS, navFor } from "@/app/nav";
 import { OPEN_STATUSES } from "@/components/status";
 import { useLiveFeed } from "@/lib/hooks/useLiveFeed";
@@ -122,10 +123,12 @@ export function AppShell() {
               <div className="truncate font-medium">{user?.displayName}</div>
               <div className="text-[12.5px] text-fg-3">{user ? ROLE_LABEL[user.role] : ""}</div>
             </div>
+            <span className="ml-auto" />
+            {import.meta.env.VITE_DEMO !== "1" && <ChangePasswordDialog />}
             <Button
               size="icon"
               variant="ghost"
-              className="ml-auto size-8"
+              className="size-8"
               aria-label="Sign out"
               title="Sign out"
               onClick={() => {

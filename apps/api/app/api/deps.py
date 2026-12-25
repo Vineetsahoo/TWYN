@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException, WebSocket, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.security import decode_token, token_id
+from app.core.security import decode_token, token_id, token_issued_at
 from app.db.store import store
 from app.models.auth import User, UserRole
 from app.models.decision import Decision
@@ -29,6 +29,10 @@ def user_from_token(token: str) -> User:
     user = store.get_user(data.sub)
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found")
+    if not store.is_user_active(user.id):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account is deactivated")
+    if token_issued_at(token) < store.sessions_valid_after(user.id):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session has ended; sign in again")
     return user
 
 
