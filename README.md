@@ -128,11 +128,14 @@ clusters, run `infra/kind/up.sh` and see [`infra/README.md`](infra/README.md).
 
 ### Tests
 ```bash
-cd apps/api && pip install -e ".[dev]" && pytest
+cd apps/api && pip install -e ".[dev,twin]" && pytest
 # the same suite on Postgres and Redis
 TWYN_TEST_DATABASE_URL=postgresql://twyn@localhost:5432/twyn_test TWYN_TEST_REDIS_URL=redis://localhost:6379/0 pytest
-cd apps/web && npm run typecheck && npm run e2e   # Playwright: starts the API and the dashboard itself
+cd apps/web && npm run typecheck && npm test && npm run e2e   # Playwright: starts the API and the dashboard itself
+pytest infra/tests   # from the repo root: manifests and scripts, no cluster needed
 ```
+
+What each suite covers, and the confirmed bugs still open, is in [docs/team/testing.md](docs/team/testing.md).
 
 ---
 
