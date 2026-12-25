@@ -22,7 +22,7 @@ test("signing out ends the session on the server", async ({ page, request }) => 
 
 test("the agent's reasoning steps appear live", async ({ page, request }) => {
   const inc = await (
-    await request.post(`${API}/api/v1/incidents`, { data: { service: "payment-service", cluster: "prod-eu-1", severity: "P2" } })
+    await request.post(`${API}/api/v1/incidents`, { headers: AGENT, data: { service: "payment-service", cluster: "prod-eu-1", severity: "P2" } })
   ).json();
   await request.post(`${API}/api/v1/incidents/${inc.id}/diagnosis/steps`, {
     headers: AGENT,

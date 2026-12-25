@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Optional
 from urllib.parse import quote
 
@@ -31,15 +32,35 @@ def _token_response(user: User) -> TokenResponse:
     )
 
 
+MAX_FAILURES = 10
+FAILURE_WINDOW = 15 * 60
+# shortcut: counted per API replica, so N replicas allow N times as many guesses;
+# move the counter to Redis if that matters.
+_failures: dict[str, list[float]] = {}
+
+
+def _recent_failures(username: str, now: float) -> list[float]:
+    recent = [t for t in _failures.get(username, []) if now - t < FAILURE_WINDOW]
+    _failures[username] = recent
+    return recent
+
+
 @router.post("/login", response_model=TokenResponse)
 async def login(req: LoginRequest) -> TokenResponse:
     """Exchange a username and password for a session token."""
+    now = time.monotonic()
+    if len(_recent_failures(req.username, now)) >= MAX_FAILURES:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed sign-ins. Try again in 15 minutes."
+        )
     user = store.get_user_by_username(req.username)
     # Verify against a dummy hash when the user is unknown, so timing doesn't reveal usernames.
     stored = store.get_password_hash(user.id) if user else None
     ok = verify_password(req.password, stored or _DUMMY_HASH)
     if not user or not stored or not ok or not store.is_user_active(user.id):
+        _failures[req.username].append(now)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+    _failures.pop(req.username, None)
     return _token_response(user)
 
 

@@ -59,6 +59,8 @@ If an approval's promotion is refused, the decision goes back to `escalated`.
 - Users only see incidents, proposals, decisions, promotions, clusters and live events
   for their own clusters (`User.clusters`; `"*"` means all). Others answer `404`.
 - Twin resync and dry-runs need the approver or admin role.
+- Opening an incident (`POST /incidents`) needs the `X-Twyn-Agent-Token` header (alert
+  webhooks and the agent) or a signed-in approver or admin, on one of their clusters.
 - A deactivated user is refused at once, on every token they hold. Resetting a password,
   changing your own, or deactivating someone ends all of that user's sessions.
 
@@ -154,4 +156,4 @@ twinnable: an action type in `nonTwinnableActionTypes` is never twinnable.
   the incident goes back to `proposal_ready` once the deployment lock expires
   (`TWYN_DEPLOYMENT_LOCK_SECONDS`): the API checks at startup and on every SLA-worker
   tick, and writes `dry_run.abandoned` to the audit log. Someone then runs it again.
-- Incident creation (`POST /incidents`) is still open, for alert webhooks.
+- Failed sign-ins are throttled per API replica (10 per username in 15 minutes), not across replicas.

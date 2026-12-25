@@ -82,7 +82,9 @@ def test_websocket_closes_on_logout():
 
 def _incident_on(cluster: str) -> str:
     res = client.post(
-        "/api/v1/incidents", json={"service": "svc", "cluster": cluster, "severity": "P3"}
+        "/api/v1/incidents",
+        json={"service": "svc", "cluster": cluster, "severity": "P3"},
+        headers=auth("admin"),
     )
     assert res.status_code == 201
     return res.json()["id"]
@@ -362,3 +364,15 @@ def test_abandoned_dry_run_is_freed():
 def test_seeded_dry_run_without_a_start_record_is_left_alone():
     assert asyncio.run(remediation.recover_abandoned_dry_runs()) == []
     assert store.get_incident("inc-003").status.value == "dry_running"
+
+
+def test_opening_incidents_needs_the_agent_token_or_an_operator(monkeypatch):
+    body = {"service": "svc", "cluster": "prod-eu-1", "severity": "P3"}
+    assert client.post("/api/v1/incidents", json=body).status_code == 401
+    assert client.post("/api/v1/incidents", json=body, headers=auth("viewer")).status_code == 403
+    monkeypatch.setenv("TWYN_AGENT_TOKEN", "alert-hook")
+    hook = {"X-Twyn-Agent-Token": "alert-hook"}
+    assert client.post("/api/v1/incidents", json=body, headers=hook).status_code == 201
+    # An approver only opens incidents on their own clusters
+    other = {**body, "cluster": "prod-us-1"}
+    assert client.post("/api/v1/incidents", json=other, headers=auth("approver")).status_code == 403

@@ -124,3 +124,13 @@ def test_cli_creates_the_first_admin(capsys):
     assert me["role"] == "admin" and me["clusters"] == ["*"]
     cli(["list-users"])
     assert "ops" in capsys.readouterr().out
+
+
+def test_repeated_wrong_passwords_are_throttled():
+    bad = {"username": "viewer", "password": "wrong-password"}
+    for _ in range(10):
+        assert client.post("/api/v1/auth/login", json=bad).status_code == 401
+    assert client.post("/api/v1/auth/login", json=bad).status_code == 429
+    # Even the right password waits out the window, so guessing can't continue
+    good = {"username": "viewer", "password": "demo-password"}
+    assert client.post("/api/v1/auth/login", json=good).status_code == 429
