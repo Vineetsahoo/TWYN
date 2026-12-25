@@ -16,7 +16,8 @@ infra/
 ├── chaos/inject.sh           # crashloop | oom | cpu | heal
 └── tests/
     ├── test_infra.py         # Manifests, isolation rules and scripts; needs no cluster
-    └── e2e_dry_run.py        # Real dry-run against both clusters (runs in CI)
+    ├── e2e_dry_run.py        # Real dry-run against both clusters (runs in CI)
+    └── e2e_promotion.py      # A verified fix repairs production and is rolled back (runs in CI)
 ```
 
 ## Run it locally
@@ -32,7 +33,11 @@ infra/chaos/inject.sh crashloop user-auth-service   # break production
 cd apps/api && pip install -e ".[twin]"
 set -a && source ../../infra/kind/twin.env && set +a
 python ../../infra/tests/e2e_dry_run.py        # or: uvicorn app.main:app --port 8000
+python ../../infra/tests/e2e_promotion.py      # after it: repairs production, then undoes it
 ```
+
+**With `TWYN_TWIN_BACKEND=kube`, approved fixes change the production cluster.** With `fake`
+they are only recorded.
 
 `infra/kind/down.sh` deletes both clusters.
 
@@ -58,7 +63,23 @@ Rules the real twin follows:
 - **An unreachable twin never raises.** The dry-run returns `twin_unavailable` and the gate escalates.
 - **A twin that never showed the incident can't vouch for a fix.** That's `inconclusive`, not `confirmed_fix`.
 - **One dry-run per deployment at a time.**
-- **Production is only read.** Dry-runs change the twin; promotion to production belongs to the control plane's Promotion Service.
+- **A dry-run only reads production.** It rolls back to *production's* previous release, not the twin's, so both clusters get the same one.
+
+## How a fix reaches production
+
+After the gate passes (or a human approves), the control plane's Promotion Service takes the
+deployment lock, writes the audit entry and calls `KubeProductionApplier`
+([`app/twin/applier.py`](../apps/api/app/twin/applier.py)). It runs the same four actions as the
+twin, with these rules:
+
+- **Only what it manages.** The incident must be on `TWYN_PROD_CLUSTER` and the deployment in `TWYN_WORKLOAD_NAMESPACE`.
+- **Only what was tested.** If the pod template, its ConfigMaps or the release to roll back to changed since the dry-run, the fix is refused. Restarts and scaling don't count. The dry-run leaves a fingerprint in the twin's `twyn-dry-runs` ConfigMap for this.
+- **Undo first.** How to undo the fix is written to the Deployment (`twyn.dev/undo`) before anything changes, so a rollback works after an API restart and from any replica.
+- **All or nothing.** A fix that fails halfway is undone.
+- **A rollback never overwrites newer work.** If the deployment or the config changed since the fix, it is refused. Only the latest fix on a deployment can be undone.
+
+A promotion counts as applied once Kubernetes accepts it. Watching whether production actually
+recovers is the next step.
 
 ### Dry-run outcomes
 

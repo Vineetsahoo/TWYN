@@ -38,9 +38,11 @@ override and rollback. Before it changes anything it:
    Locks expire after `TWYN_DEPLOYMENT_LOCK_SECONDS` (600) if a replica dies holding one.
 3. Writes the `promotion.started` audit entry. If that write fails, the promotion is
    refused with `503` and production is not touched.
-4. Hands the change to the `ProductionApplier`. The default `RecordOnlyApplier` records the
-   promotion without changing a cluster; the platform track plugs in the real one with
-   `promotion.set_applier(...)`. If it fails, the promotion is stored as `failed`.
+4. Hands the change to the `ProductionApplier`. By default `RecordOnlyApplier` records the
+   promotion without changing a cluster. With `TWYN_TWIN_BACKEND=kube`, the API installs
+   `KubeProductionApplier` at startup, which changes the production cluster (its rules are in
+   [infra/README.md](../../infra/README.md#how-a-fix-reaches-production)). If it fails or
+   refuses, the promotion is stored as `failed`.
 
 If an approval's promotion is refused, the decision goes back to `escalated`.
 

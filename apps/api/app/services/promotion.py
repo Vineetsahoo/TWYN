@@ -8,8 +8,8 @@ admin override, a rollback) goes through ``promote`` or ``rollback``. Both:
 3. write the audit entry *before* touching production, and refuse if it can't be written,
 4. then hand the change to the ``ProductionApplier``.
 
-The real applier belongs to the platform track (Person 2). Until it lands, the default
-``RecordOnlyApplier`` records the promotion without changing a cluster, as before.
+With ``TWYN_TWIN_BACKEND=kube`` that is ``app.twin.applier.KubeProductionApplier``, installed at
+startup. Otherwise ``RecordOnlyApplier`` records the promotion without changing a cluster.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ class ProductionApplier(Protocol):
 
 
 class RecordOnlyApplier:
-    """Records promotions without changing a cluster (until the platform track's applier)."""
+    """Records promotions without changing a cluster."""
 
     async def apply(self, proposal: FixProposal, incident: Optional[Incident]) -> None:
         logger.info("Promotion recorded for %s (record-only applier)", proposal.id)

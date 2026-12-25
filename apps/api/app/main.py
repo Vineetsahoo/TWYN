@@ -20,9 +20,10 @@ from app.api.v1.router import api_router
 from app.api.ws import manager as ws_manager
 from app.db.seed import seed_if_empty
 from app.db.store import init_store
-from app.services import remediation
+from app.services import promotion, remediation
 from app.services.simulator import simulator
 from app.services.sla_worker import sla_worker
+from app.twin.provider import get_production_applier
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -42,6 +43,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     init_store()
     seed_if_empty()
     await remediation.recover_abandoned_dry_runs()
+
+    # What an approved fix does: change the production cluster, or only be recorded
+    applier = get_production_applier()
+    if applier:
+        promotion.set_applier(applier)
+        logger.warning("Approved fixes will change the production cluster")
 
     # 2. Event bus (Redis when TWYN_REDIS_URL is set) and the WebSocket fan-out
     await event_bus.start()
