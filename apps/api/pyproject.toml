@@ -48,6 +48,3 @@ select = ["E", "F", "I", "N", "W"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 timeout = 60
-markers = [
-    "release_blocker: a known gap that lets an unverified change reach production",
-]

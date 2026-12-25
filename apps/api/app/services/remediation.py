@@ -38,6 +38,12 @@ def is_running(proposal_id: str) -> bool:
     return bool(t and not t.done())
 
 
+def _cancelled(incident: Optional[Incident]) -> bool:
+    """Whether someone cancelled the incident while its dry-run was running."""
+    now = store.get_incident(incident.id) if incident else None
+    return bool(now and now.status == IncidentStatus.REJECTED)
+
+
 async def _set_status(incident: Optional[Incident], status: IncidentStatus) -> None:
     if not incident:
         return
@@ -56,7 +62,8 @@ async def dry_run_and_decide(
     owner = promotion_service.fix_owner(proposal)
     try:
         latest = store.get_latest_tfs()
-        current_tfs = latest.tfs if latest else 0.85
+        # Never measured means not trusted: the gate escalates instead of promoting.
+        current_tfs = latest.tfs if latest else 0.0
 
         dry_run = await get_dry_runner().run_dry_run(proposal, current_tfs)
         store.add_dry_run(dry_run)
@@ -68,6 +75,10 @@ async def dry_run_and_decide(
             after=dry_run.model_dump(by_alias=True),
         )
         await event_bus.publish("dry_run.completed", dry_run.model_dump(by_alias=True))
+
+        if _cancelled(incident):
+            logger.info("Incident %s was cancelled during its dry-run", incident.id)
+            return dry_run, None
 
         policy = store.get_policy()
         if not policy:
@@ -92,7 +103,9 @@ async def dry_run_and_decide(
         )
         await event_bus.publish("decision.made", decision.model_dump(by_alias=True))
 
-        if decision.verdict == Verdict.AUTO_PROMOTED:
+        if _cancelled(incident):  # again: publishing the events above gave it a chance to change
+            logger.info("Incident %s was cancelled; not acting on %s", incident.id, decision.id)
+        elif decision.verdict == Verdict.AUTO_PROMOTED:
             try:
                 await promotion_service.promote(decision.id, actor=None)
             except promotion_service.PromotionRefused as e:
@@ -109,7 +122,8 @@ async def dry_run_and_decide(
         return dry_run, decision
     except Exception:
         logger.exception("Dry-run of %s failed", proposal.id)
-        await _set_status(incident, IncidentStatus.FAILED)
+        if not _cancelled(incident):
+            await _set_status(incident, IncidentStatus.FAILED)
         raise
     finally:
         store.release_lock(lock_key, owner)

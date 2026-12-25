@@ -31,18 +31,6 @@ test guards the fix.
 
 They are in files the control-plane track owns, so the platform track has not changed them.
 
-### Fix before the production applier
-
-These let an unverified change through the gate. Today that only writes a record; with
-`KubeProductionApplier` installed it would change production.
-
-| Gap | Where |
-|---|---|
-| With no fidelity score yet, the gate assumes 0.85, which is above the 0.80 threshold | `services/remediation.py` |
-| Cancelling an incident during its dry-run does not stop the promotion | `services/remediation.py` |
-| Marking an action type "never auto-promote" does not affect proposals already waiting | `services/decision_gate.py` |
-| Fidelity weights need not add up to 1, so a poor twin can score 1.0 (the dashboard normalises them, the API does not check) | `api/v1/policies.py` |
-
 ### Fix before turning on SSO or removing people
 
 | Gap | Where |

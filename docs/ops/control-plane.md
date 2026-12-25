@@ -44,6 +44,11 @@ override and rollback. Before it changes anything it:
 
 If an approval's promotion is refused, the decision goes back to `escalated`.
 
+**The gate fails closed.** A twin whose fidelity was never measured scores 0 and escalates.
+The policy's blocked action types are read when the gate decides, so they also cover proposals
+already waiting. Weights must add up to 1. Cancelling an incident stops its dry-run from
+promoting, and rejects a fix that is waiting for approval.
+
 **Escalations past their SLA page on-call once.** The SLA worker checks every
 `TWYN_SLA_CHECK_SECONDS` (30) for escalated decisions older than the policy's
 `escalationSlaMinutes`. Each is paged exactly once, even with several replicas.

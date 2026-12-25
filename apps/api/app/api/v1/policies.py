@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.deps import get_current_user, require_role
 from app.models.audit import AuditEntry, AuditEntityType
@@ -32,6 +32,15 @@ class UpdateEscalationRulesRequest(BaseModel):
 class UpdateWeightsRequest(BaseModel):
     weights: PolicyWeights
     reason: str = Field("Updated TFS component weights", min_length=3)
+
+    @field_validator("weights")
+    @classmethod
+    def add_up_to_one(cls, w: PolicyWeights) -> PolicyWeights:
+        """Otherwise a poor twin can still reach a full score."""
+        total = w.traffic + w.config_parity + w.data_freshness + w.stability
+        if abs(total - 1) > 0.01:  # the dashboard rounds each weight to three decimals
+            raise ValueError(f"weights must add up to 1, not {total:.2f}")
+        return w
 
 
 @router.get("", response_model=Policy)
