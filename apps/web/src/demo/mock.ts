@@ -31,6 +31,8 @@ const moveTimes = (v: Json): Json => {
 
 const data: Fixtures = { ...(raw as Fixtures), responses: moveTimes((raw as Fixtures).responses) };
 const R = data.responses;
+// The recording predates these fields: say where the demo's figures would come from.
+if (R["/api/v1/metrics/mttr"]) R["/api/v1/metrics/mttr"].body.source ??= "live+benchmark";
 const now = () => new Date().toISOString();
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -38,6 +40,11 @@ const TOKEN_KEY = "twyn_demo_user";
 let user: string | null = safeStorage.get(TOKEN_KEY);
 
 function get(path: string, search: URLSearchParams): Json | undefined {
+  if (path === "/api/v1/auth/sso/config") return { enabled: false, providerName: "" };
+  if (path === "/api/v1/users") {
+    if (!user || data.users[user]?.role !== "admin") throw [403, "Admins only"];
+    return demoUsers();
+  }
   const key = path + (search.toString() ? `?${search}` : "");
   if (R[key]) return clone(R[key].body);
   // Same path, other query: filter a recorded list.
@@ -93,8 +100,29 @@ function decide(id: string, verdict: string, reason: string) {
   return decision;
 }
 
+/** Accounts added or changed on the Users page; they last one page load, like the rest of the demo. */
+const userEdits: Record<string, Json> = {};
+const demoUsers = () => [
+  ...Object.values(data.users as Record<string, Json>).map((u) => ({ active: true, ...u, ...userEdits[u.id] })),
+  ...Object.values(userEdits).filter((u) => u.created),
+];
+const demoPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+
 function post(path: string, body: Json): Json | undefined {
   let m: RegExpMatchArray | null;
+  if (path === "/api/v1/users") {
+    if (demoUsers().some((u) => u.username === body.username)) throw [409, "That username is taken"];
+    const u = { id: `user-${body.username}`, username: body.username, displayName: body.displayName, role: body.role, clusters: body.clusters, active: true, created: true };
+    userEdits[u.id] = u;
+    return { user: u, password: body.generatePassword ? demoPassword() : null };
+  }
+  if ((m = path.match(/^\/api\/v1\/users\/([^/]+)\/password$/))) return { password: demoPassword() };
+  if ((m = path.match(/^\/api\/v1\/users\/([^/]+)$/))) {
+    const u = demoUsers().find((x) => x.id === m![1]);
+    if (!u) return undefined;
+    userEdits[u.id] = { ...userEdits[u.id], ...body };
+    return { ...u, ...body };
+  }
   if (path === "/api/v1/auth/login") {
     if (!data.users[body.username] || body.password !== "demo-password") throw [401, "Invalid username or password"];
     user = body.username;
@@ -213,6 +241,7 @@ export function installDemo(base: string) {
     if (path === "/healthz") return reply(200, { status: "ok", service: "twyn-control-plane" });
     if (path === "/api/v1/auth/me") return user && data.users[user] ? reply(200, data.users[user]) : reply(401, { detail: "Not signed in" });
     if (path.startsWith("/api/v1/audit-log/export")) return new Response(JSON.stringify(get("/api/v1/audit-log", new URLSearchParams())), { status: 200 });
+    if (path === "/api/v1/auth/sso/config") return reply(200, { enabled: false, providerName: "" });
     if (path !== "/api/v1/auth/login" && !user) return reply(401, { detail: "Not signed in" });
     try {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;

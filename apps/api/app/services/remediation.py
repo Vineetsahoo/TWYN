@@ -153,3 +153,34 @@ async def wait_for_jobs() -> None:
     """Wait for every running dry-run job (tests, shutdown)."""
     while _jobs:
         await asyncio.gather(*list(_jobs.values()), return_exceptions=True)
+
+
+async def recover_abandoned_dry_runs() -> list[str]:
+    """Free incidents whose dry-run died with its replica (restart, crash).
+
+    A running dry-run always holds its deployment lock, in whichever replica runs it. An
+    incident still marked ``dry_running`` whose dry-run Twyn started, with no job here and
+    nobody holding the lock (it expires after ``TWYN_DEPLOYMENT_LOCK_SECONDS``), was
+    abandoned: it goes back to ``proposal_ready`` so someone can run it again.
+    """
+    started = {a.entity_id for a in store.all_audit_entries("dry_run") if a.action == "dry_run.started"}
+    freed: list[str] = []
+    for incident in store.all_incidents():
+        if incident.status != IncidentStatus.DRY_RUNNING:
+            continue
+        proposals = store.list_proposals_for_incident(incident.id)
+        if not proposals:
+            continue
+        proposal = max(proposals, key=lambda p: p.created_at)
+        if proposal.id not in started or is_running(proposal.id):
+            continue
+        if store.get_lock_owner(promotion_service.deployment_key(proposal, incident)):
+            continue
+        try_write_audit(AuditEntityType.DRY_RUN, proposal.id, "dry_run.abandoned", "system",
+                        after={"incidentId": incident.id,
+                               "reason": "the API stopped before the dry-run finished"})
+        await _set_status(incident, IncidentStatus.PROPOSAL_READY)
+        freed.append(incident.id)
+    if freed:
+        logger.warning("Freed incidents with abandoned dry-runs: %s", ", ".join(freed))
+    return freed

@@ -47,6 +47,7 @@ export const router = createRouter([
           { path: "approvals", lazy: () => import("@/features/approvals/ApprovalsPage").then((m) => ({ Component: m.ApprovalsPage })) },
           { path: "audit", lazy: () => import("@/features/audit/AuditPage").then((m) => ({ Component: m.AuditPage })) },
           { path: "policy", lazy: () => import("@/features/policy/PolicyPage").then((m) => ({ Component: m.PolicyPage })) },
+          { path: "users", lazy: () => import("@/features/users/UsersPage").then((m) => ({ Component: m.UsersPage })) },
           { path: "metrics", lazy: () => import("@/features/metrics/MetricsPage").then((m) => ({ Component: m.MetricsPage })) },
           { path: "*", element: <NotFoundPage /> },
         ],

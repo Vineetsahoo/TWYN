@@ -180,9 +180,35 @@ class BaseStore(ABC):
     @abstractmethod
     def count_users(self) -> int: ...
 
+    @abstractmethod
+    def list_users(self) -> list[User]:
+        """Every user, by username."""
+
+    @abstractmethod
+    def set_user_active(self, user_id: str, active: bool) -> None: ...
+
+    @abstractmethod
+    def is_user_active(self, user_id: str) -> bool:
+        """False for a deactivated user. Their tokens stop working at once."""
+
+    @abstractmethod
+    def link_sso_identity(self, user_id: str, subject: str) -> None:
+        """Remember which identity-provider subject (issuer + sub) signs in as this user."""
+
+    @abstractmethod
+    def get_user_by_sso_identity(self, subject: str) -> Optional[User]: ...
+
+    @abstractmethod
+    def end_user_sessions(self, user_id: str, before: float) -> None:
+        """Tokens issued to this user before ``before`` (unix time) stop working."""
+
+    @abstractmethod
+    def sessions_valid_after(self, user_id: str) -> float: ...
+
     # ── Sessions ──
     @abstractmethod
-    def revoke_token(self, jti: str, expires_at: float) -> None: ...
+    def revoke_token(self, jti: str, expires_at: float) -> bool:
+        """Revoke a token id. True only for the caller that revoked it first."""
 
     @abstractmethod
     def is_token_revoked(self, jti: str) -> bool: ...

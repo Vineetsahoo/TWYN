@@ -9,7 +9,14 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_current_user, permitted_clusters, require_role, visible_incident
+from app.api.deps import (
+    can_see_cluster,
+    get_current_user,
+    permitted_clusters,
+    require_role,
+    visible_incident,
+)
+from app.api.v1.proposals import AgentCaller, agent_or_operator
 from app.models.audit import AuditEntry, AuditEntityType
 from app.models.auth import User, UserRole
 from app.models.incident import Incident, IncidentStatus, Severity, TriggerSource
@@ -75,8 +82,14 @@ async def get_incident(
 @router.post("", response_model=Incident, status_code=status.HTTP_201_CREATED)
 async def create_incident(
     req: CreateIncidentRequest,
+    caller: AgentCaller = Depends(agent_or_operator),
 ) -> Incident:
-    """Create an incident from an upstream alert or automated trigger."""
+    """Create an incident from an upstream alert or automated trigger.
+
+    Callers: alert webhooks and the agent (X-Twyn-Agent-Token), or a signed-in approver/admin.
+    """
+    if caller.user and not can_see_cluster(caller.user, req.cluster):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can't open incidents on that cluster")
     incident_id = f"inc-{uuid.uuid4().hex[:6]}"
     now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -98,7 +111,7 @@ async def create_incident(
             id=f"audit-{uuid.uuid4().hex[:6]}",
             entityType=AuditEntityType.INCIDENT,
             entityId=incident.id,
-            actor="system",
+            actor={"userId": caller.user.id} if caller.user else "system",
             action="incident.created",
             after=incident.model_dump(by_alias=True),
             timestamp=now_iso,

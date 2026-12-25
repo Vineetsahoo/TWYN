@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.utils import client, get_token
+from tests.utils import auth, client, get_token
 
 
 def test_incidents_endpoints():
@@ -31,6 +31,7 @@ def test_incidents_endpoints():
             "severity": "P1",
             "triggerSource": "alert",
         },
+        headers=auth("approver"),
     )
     assert create_res.status_code == 201
     created_id = create_res.json()["id"]
