@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -215,11 +216,12 @@ def test_websocket_answers_ping_and_ignores_noise():
 
 
 def test_passwords():
-    h = security.hash_password("s3cret")
-    assert security.verify_password("s3cret", h) and not security.verify_password("S3cret", h)
-    assert h != security.hash_password("s3cret"), "salted"
+    right = uuid.uuid4().hex  # made up on each run, so scanners don't mistake it for a real one
+    h = security.hash_password(right)
+    assert security.verify_password(right, h) and not security.verify_password(right[::-1], h)
+    assert h != security.hash_password(right), "salted"
     for broken in (None, "", "plain", "bcrypt$1$2$3$4$5", "scrypt$x$8$1$a$b"):
-        assert not security.verify_password("s3cret", broken)
+        assert not security.verify_password(right, broken)
 
 
 @pytest.mark.parametrize("change", ["expired", "other-key", "none-alg"])
