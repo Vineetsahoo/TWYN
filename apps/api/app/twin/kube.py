@@ -1,6 +1,7 @@
 """Real twin backed by Kubernetes (``TWYN_TWIN_BACKEND=kube``).
 
-Talks to two clusters through kubeconfig contexts: production (read-only here) and the twin
+Talks to two clusters through kubeconfig contexts: production (only read by the code in this
+module; ``app.twin.applier`` is what changes it) and the twin
 (where dry-runs change things). Locally these are the two kind clusters that
 ``infra/kind/up.sh`` creates.
 
@@ -11,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import hashlib
+import json
 import logging
 import time
 import uuid
@@ -166,7 +169,7 @@ def rollout_done(dep: Any) -> bool:
     )
 
 
-# ── Fix actions (shared with a future production Promotion Service) ────────────────────
+# ── Fix actions (the twin and production run the same ones) ────────────────────────────
 
 
 def target_of(proposal: FixProposal, default_namespace: str) -> tuple[str, str]:
@@ -181,8 +184,14 @@ def _restart_patch() -> dict[str, Any]:
     return {"spec": {"template": {"metadata": {"annotations": {RESTARTED_AT: _now()}}}}}
 
 
-def apply_action(apps: Any, core: Any, proposal: FixProposal, default_namespace: str) -> str:
-    """Apply one of the four fix actions. Returns a one-line description of what changed."""
+def apply_action(
+    apps: Any, core: Any, proposal: FixProposal, default_namespace: str, history: Any = None
+) -> str:
+    """Apply one of the four fix actions. Returns a one-line description of what changed.
+
+    ``history`` is the cluster whose releases a rollback chooses from, if not the changed one:
+    the twin has its own history, but must test the release production will go back to.
+    """
     name, ns = target_of(proposal, default_namespace)
     p = proposal.action_payload
     kind = proposal.action_type
@@ -215,7 +224,7 @@ def apply_action(apps: Any, core: Any, proposal: FixProposal, default_namespace:
             }
             apps.patch_namespaced_deployment(name, ns, patch)
             return f"set image deployment/{name} {container}={p['image']}"
-        template = previous_template(apps, name, ns, p.get("toRevision"))
+        template = previous_template(history or apps, name, ns, p.get("toRevision"))
         replace_template(apps, name, ns, template)
         return f"rollout undo deployment/{name}"
 
@@ -228,7 +237,7 @@ def apply_action(apps: Any, core: Any, proposal: FixProposal, default_namespace:
         apps.patch_namespaced_deployment(name, ns, _restart_patch())
         return f"patch configmap/{cm} ({', '.join(sorted(data))}) and restart deployment/{name}"
 
-    raise UnsupportedActionError(f"{kind.value} cannot be replayed in the twin")
+    raise UnsupportedActionError(f"Twyn cannot run a {kind.value}")
 
 
 def previous_template(apps: Any, name: str, ns: str, to_revision: Any = None) -> dict[str, Any]:
@@ -251,12 +260,11 @@ def previous_template(apps: Any, name: str, ns: str, to_revision: Any = None) ->
     else:
         # The newest revision that actually runs something different. Restarts only add an
         # annotation, so plain "previous revision" can land on the same broken release.
-        current = _template_key(apps.api_client.sanitize_for_serialization(dep.spec.template))
+        current = template_key(apps.api_client.sanitize_for_serialization(dep.spec.template))
         older = [
             rs
             for rs in reversed(by_rev)
-            if _template_key(apps.api_client.sanitize_for_serialization(rs.spec.template))
-            != current
+            if template_key(apps.api_client.sanitize_for_serialization(rs.spec.template)) != current
         ]
         if not older:
             raise UnsupportedActionError("no earlier, different revision to roll back to")
@@ -266,7 +274,7 @@ def previous_template(apps: Any, name: str, ns: str, to_revision: Any = None) ->
     return template
 
 
-def _template_key(template: dict[str, Any]) -> Any:
+def template_key(template: dict[str, Any]) -> Any:
     """A pod template without the fields that change on every restart or ReplicaSet."""
     meta = template.get("metadata", {}) or {}
     labels = {k: v for k, v in (meta.get("labels") or {}).items() if k != "pod-template-hash"}
@@ -278,12 +286,20 @@ def replace_template(
     apps: Any, name: str, ns: str, template: dict[str, Any], replicas: Any = None
 ) -> None:
     """Swap a deployment's whole pod template (a patch would merge, leaving stale fields)."""
-    body = apps.api_client.sanitize_for_serialization(apps.read_namespaced_deployment(name, ns))
-    body["spec"]["template"] = template
-    if replicas is not None:
-        body["spec"]["replicas"] = replicas
-    body.pop("status", None)
-    apps.replace_namespaced_deployment(name, ns, body)
+    for attempt in range(5):
+        dep = apps.read_namespaced_deployment(name, ns)
+        body = apps.api_client.sanitize_for_serialization(dep)
+        body["spec"]["template"] = template
+        if replicas is not None:
+            body["spec"]["replicas"] = replicas
+        body.pop("status", None)
+        try:
+            apps.replace_namespaced_deployment(name, ns, body)
+            return
+        except Exception as e:
+            # 409: changed since it was read. A crashing deployment's status changes all the time.
+            if getattr(e, "status", None) != 409 or attempt == 4:
+                raise
 
 
 def sync_from_prod(prod_apps: Any, twin_apps: Any, name: str, ns: str) -> None:
@@ -335,6 +351,53 @@ def sync_config_of(prod_apps: Any, prod_core: Any, twin_core: Any, name: str, ns
                 raise
             continue  # production doesn't have it either
         _copy_config_map(twin_core, cm, ns)
+
+
+def digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def state_of(apps: Any, core: Any, proposal: FixProposal, default_namespace: str) -> str:
+    """A fingerprint of everything in a cluster that decides what this fix will do there: the pod
+    template, the ConfigMaps and, for a rollback, the release it goes back to. Restarts and the
+    replica count are left out, or an autoscaler would void every dry-run."""
+    name, ns = target_of(proposal, default_namespace)
+    p = proposal.action_payload
+    dep = apps.read_namespaced_deployment(name, ns)
+    template = apps.api_client.sanitize_for_serialization(dep.spec.template)
+    used = config_map_names(template) | ({p["configMap"]} if p.get("configMap") else set())
+    config = {
+        cm.metadata.name: [cm.data or {}, cm.binary_data or {}]
+        for cm in core.list_namespaced_config_map(ns).items
+        if cm.metadata.name in used
+    }
+    state = [template_key(template), config]
+    if proposal.action_type == ActionType.ROLLBACK_DEPLOYMENT and not p.get("image"):
+        state.append(template_key(previous_template(apps, name, ns, p.get("toRevision"))))
+    return digest(state)
+
+
+# In the twin: proposal id -> state_of(production) its dry-run started from.
+VERIFIED = "twyn-dry-runs"
+
+
+def record_verified_state(twin_core: Any, proposal_id: str, ns: str, state: str) -> None:
+    try:
+        twin_core.patch_namespaced_config_map(VERIFIED, ns, {"data": {proposal_id: state}})
+    except Exception as e:
+        if getattr(e, "status", None) != 404:
+            raise
+        body = {"metadata": {"name": VERIFIED}, "data": {proposal_id: state}}
+        twin_core.create_namespaced_config_map(ns, body)
+
+
+def verified_state(twin_core: Any, proposal_id: str, ns: str) -> Optional[str]:
+    try:
+        return (twin_core.read_namespaced_config_map(VERIFIED, ns).data or {}).get(proposal_id)
+    except Exception as e:
+        if getattr(e, "status", None) == 404:
+            return None
+        raise
 
 
 SYNCED_AT = "twyn.dev/synced-at"
@@ -460,9 +523,14 @@ class KubeDryRunner:
         async with lock:
             try:
                 apps, core = self.k.apps(self.s.twin_cluster), self.k.core(self.s.twin_cluster)
+                prod_apps = self.k.apps(self.s.prod_cluster)
+                prod_core = self.k.core(self.s.prod_cluster)
+                # So the applier can tell if production changes between now and the promotion.
+                state = await asyncio.to_thread(
+                    state_of, prod_apps, prod_core, proposal, self.s.namespace
+                )
+                await asyncio.to_thread(record_verified_state, core, proposal.id, ns, state)
                 if self.s.sync_before_dry_run:
-                    prod_apps = self.k.apps(self.s.prod_cluster)
-                    prod_core = self.k.core(self.s.prod_cluster)
                     # Config first: pods read it when the synced template starts them.
                     await asyncio.to_thread(sync_config_of, prod_apps, prod_core, core, name, ns)
                     await asyncio.to_thread(sync_from_prod, prod_apps, apps, name, ns)
@@ -471,7 +539,7 @@ class KubeDryRunner:
                 await self._wait_for_incident(name, ns)
                 before, before_restarts = await self._observe(name, ns)
                 change = await asyncio.to_thread(
-                    apply_action, apps, core, proposal, self.s.namespace
+                    apply_action, apps, core, proposal, self.s.namespace, prod_apps
                 )
                 settled = await self._wait_rollout(name, ns)
                 after, after_restarts = await self._observe(name, ns)

@@ -141,6 +141,10 @@ jobs:
         run: |
           set -a && source infra/kind/twin.env && set +a
           python infra/tests/e2e_dry_run.py
+      - name: Promote a verified fix to production, then roll it back
+        run: |
+          set -a && source infra/kind/twin.env && set +a
+          python infra/tests/e2e_promotion.py
       - name: Cluster state on failure
         if: failure()
         run: |

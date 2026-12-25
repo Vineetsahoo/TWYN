@@ -102,6 +102,12 @@ class Cluster:
         )
 
     # CoreV1Api
+    def list_namespaced_config_map(self, ns):
+        return Obj(items=[])
+
+    def patch_namespaced_config_map(self, name, ns, body):
+        pass
+
     def list_namespaced_pod(self, ns, label_selector=""):
         def pod(ready, reason=None, restarts=0):
             waiting = Obj(reason=reason) if reason else None

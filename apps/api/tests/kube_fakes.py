@@ -63,6 +63,7 @@ class FakeCluster:
         self.events: list[dict[str, Any]] = []
         self.writes: list[str] = []  # every mutating call, in order
         self.down = False
+        self.fail: dict[str, Exception] = {}  # raise this once, for the first write starting so
 
     # ── building and inspecting ──
     def deploy(self, name: str, tpl: Optional[dict[str, Any]] = None, replicas: int = 3) -> None:
@@ -73,6 +74,7 @@ class FakeCluster:
             "generation": 0,
             "serving": 0,
             "restarts": 0,
+            "annotations": {},
         }
         self._roll(NS, name, tpl or template(name))
 
@@ -94,6 +96,8 @@ class FakeCluster:
         if self.down:
             raise ConnectionError("connection refused")
         if write:
+            for prefix in [p for p in self.fail if write.startswith(p)]:
+                raise self.fail.pop(prefix)
             self.writes.append(write)
 
     def _dep(self, name: str, ns: str) -> dict[str, Any]:
@@ -134,6 +138,7 @@ class FakeCluster:
                 "namespace": ns,
                 "uid": d["uid"],
                 "generation": d["generation"],
+                "annotations": dict(d["annotations"]),
             },
             "spec": {
                 "replicas": d["replicas"],
@@ -165,9 +170,16 @@ class FakeCluster:
         self._call(f"replace deployment/{name}")
         d = self._dep(name, ns)
         d["replicas"] = body["spec"]["replicas"]
+        d["annotations"] = dict(body["metadata"].get("annotations") or {})
         self._roll(ns, name, body["spec"]["template"])
 
     def patch_namespaced_deployment(self, name: str, ns: str, patch: dict[str, Any]) -> None:
+        if "spec" not in patch:  # metadata only: starts no pods
+            self._call(f"annotate deployment/{name}")
+            notes = self._dep(name, ns)["annotations"]
+            for k, v in patch["metadata"]["annotations"].items():
+                notes.pop(k, None) if v is None else notes.update({k: v})
+            return
         self._call(f"patch deployment/{name}")
         tpl = copy.deepcopy(self._dep(name, ns)["template"])
         change = patch["spec"]["template"]

@@ -120,7 +120,7 @@ def test_prometheus_placeholders():
 
 
 def test_rollback_ignores_restart_only_revisions():
-    from app.twin.kube import RESTARTED_AT, _template_key
+    from app.twin.kube import RESTARTED_AT, template_key
 
     base = {"metadata": {"labels": {"app": "a"}}, "spec": {"containers": [{"image": "v1"}]}}
     restarted = {
@@ -131,8 +131,8 @@ def test_rollback_ignores_restart_only_revisions():
         "spec": {"containers": [{"image": "v1"}]},
     }
     other = {"metadata": {"labels": {"app": "a"}}, "spec": {"containers": [{"image": "v2"}]}}
-    assert _template_key(base) == _template_key(restarted)
-    assert _template_key(base) != _template_key(other)
+    assert template_key(base) == template_key(restarted)
+    assert template_key(base) != template_key(other)
 
 
 def test_kube_dry_run_reports_unreachable_twin():

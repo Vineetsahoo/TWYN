@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from app.twin.contracts import ClusterReader, DryRunner, FidelitySource
 from app.twin.fake import FakeClusterReader, FakeDryRunner, FakeFidelitySource
+
+if TYPE_CHECKING:
+    from app.services.promotion import ProductionApplier
 
 
 def _env(name: str, default: Optional[str] = None) -> Optional[str]:
@@ -60,6 +63,16 @@ def get_dry_runner() -> DryRunner:
         s, clients, _, twin_prom = _kube()
         return KubeDryRunner(s, clients, twin_prom)
     return FakeDryRunner()
+
+
+def get_production_applier() -> Optional[ProductionApplier]:
+    """What changes production, or None to keep only recording promotions."""
+    if backend() != "kube":
+        return None
+    from app.twin.applier import KubeProductionApplier
+
+    s, clients, _, _ = _kube()
+    return KubeProductionApplier(s, clients)
 
 
 @lru_cache

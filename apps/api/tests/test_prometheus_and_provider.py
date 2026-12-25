@@ -179,3 +179,20 @@ def test_production_refuses_development_defaults(monkeypatch, secret, seed, mess
             config.check_production_settings()
     else:
         config.check_production_settings()
+
+
+# ── Which applier changes production ──
+
+
+@pytest.mark.parametrize("value,expected", [("fake", None), ("kube", "KubeProductionApplier")])
+def test_only_the_kube_backend_changes_production(monkeypatch, fresh_provider, value, expected):
+    pytest.importorskip("kubernetes")
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import promotion
+
+    monkeypatch.setenv("TWYN_TWIN_BACKEND", value)
+    monkeypatch.setattr(promotion, "_applier", promotion.RecordOnlyApplier())
+    with TestClient(app):
+        assert type(promotion.get_applier()).__name__ == (expected or "RecordOnlyApplier")
