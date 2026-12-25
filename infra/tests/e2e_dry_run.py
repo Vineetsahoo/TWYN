@@ -10,7 +10,8 @@ It checks, against real clusters, that:
 2. config parity drops because production changed and the twin didn't;
 3. a fix that does nothing (restart) is not confirmed;
 4. the right fix (rollback) is confirmed in the twin, and production is left untouched;
-5. a resync brings config parity back to 1.
+5. a dry-run first resets config that an earlier one left behind in the twin;
+6. a resync brings config parity back to 1.
 """
 
 from __future__ import annotations
@@ -88,11 +89,23 @@ async def main() -> None:
         "TFS inputs in range",
     )
 
+    # As if an earlier patch_config dry-run had left its edit in the twin.
+    twin_core = provider._kube()[1].core(TWIN)
+    config = f"{DEP}-config"
+    twin_core.patch_namespaced_config_map(
+        config, "production", {"data": {"LEFT_BY_A_DRY_RUN": "yes"}}
+    )
+
     wrong = await runner.run_dry_run(proposal("restart_pod"), 0.9)
     print("      restart:", wrong.outcome.value, wrong.health_delta)
     check(
         wrong.outcome != DryRunOutcome.CONFIRMED_FIX,
         "restarting a bad release is not confirmed",
+    )
+    data = twin_core.read_namespaced_config_map(config, "production").data
+    check(
+        "LEFT_BY_A_DRY_RUN" not in data and "LOG_LEVEL" in data,
+        "the dry-run started from production's config",
     )
 
     right = await runner.run_dry_run(proposal("rollback_deployment"), 0.9)
