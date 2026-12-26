@@ -199,7 +199,9 @@ async def main() -> None:
     check(await recovered(HEALTHY), "and is healthy")
     check(store.get_incident(bad_inc.id).status == IncidentStatus.FAILED, "the incident failed")
     check(told.get("rolledBack") is True, "the live feed was told")
-    trail = {a.action for a in store.all_audit_entries("promotion") if a.entity_id == bad_promo.id}
+    # The rollback is a record of its own, linked to the fix it undoes.
+    ids = {bad_promo.id} | {p.id for p in store.list_promotions() if p.rollback_of == bad_promo.id}
+    trail = {a.action for a in store.all_audit_entries("promotion") if a.entity_id in ids}
     wanted = {"promotion.rolled_back", "promotion.not_recovered"}
     check(wanted <= trail, f"the audit trail has it ({sorted(trail)})")
 
