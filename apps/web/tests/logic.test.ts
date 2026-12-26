@@ -79,6 +79,9 @@ describe("live feed messages", () => {
     ["dry_run.completed", { proposalId: "p", outcome: "twin_unavailable" }, "warn", "p dry-run: twin unavailable"],
     ["promotion.applied", { id: "x" }, "ok", "x applied"],
     ["promotion.applied", { id: "x", rollbackOf: "y" }, "crit", "rollback of y"],
+    ["promotion.verified", { promotionId: "x", incidentId: "inc-1" }, "ok", "inc-1 fixed: production recovered"],
+    ["promotion.not_recovered", { promotionId: "x", incidentId: "inc-1", rolledBack: true, reason: "2 pods crashing" }, "crit", "inc-1 did not recover · fix rolled back: 2 pods crashing"],
+    ["promotion.not_recovered", { promotionId: "x", incidentId: null, rolledBack: false, reason: "why" }, "crit", "x did not recover · rollback failed: why"],
     ["escalation.sla_breached", { decisionId: "d", paged: false }, "crit", "d past its SLA · on-call page failed"],
     ["something.new", { a: 1 }, "mute", '{"a":1}'],
   ])("%s %o", (type, payload, tone, text) => expect(describeEvent({ type, payload })).toEqual({ tone, text }));

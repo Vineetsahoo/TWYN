@@ -33,6 +33,10 @@ class Settings:
     # How long one fix may hold a deployment (dry-run plus promotion) before the lock expires.
     DEPLOYMENT_LOCK_SECONDS: float = float(os.getenv("TWYN_DEPLOYMENT_LOCK_SECONDS", "600"))
 
+    # How long to watch production after a fix before calling it recovered or undoing it.
+    # 0 turns that off. Only used when fixes really change a cluster (TWYN_TWIN_BACKEND=kube).
+    PROMOTION_WATCH_SECONDS: float = float(os.getenv("TWYN_PROMOTION_WATCH_SECONDS", "120"))
+
     @property
     def is_production(self) -> bool:
         return self.ENV == "production"

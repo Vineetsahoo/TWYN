@@ -27,6 +27,13 @@ export function describeEvent(e: WebSocketEvent): { tone: Tone; text: string } {
       return { tone: "warn", text: `${p.incidentId ?? p.decisionId ?? ""} escalated: needs a human` };
     case "promotion.applied":
       return { tone: p.rollbackOf ? "crit" : "ok", text: p.rollbackOf ? `rollback of ${p.rollbackOf}` : `${p.id} applied` };
+    case "promotion.verified":
+      return { tone: "ok", text: `${p.incidentId ?? p.promotionId} fixed: production recovered` };
+    case "promotion.not_recovered":
+      return {
+        tone: "crit",
+        text: `${p.incidentId ?? p.promotionId} did not recover · ${p.rolledBack ? "fix rolled back" : "rollback failed"}: ${p.reason}`,
+      };
     case "policy.updated":
       return { tone: "mute", text: "policy changed" };
     case "connection.established":

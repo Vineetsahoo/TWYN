@@ -20,17 +20,21 @@ from typing import Any, Optional
 from app.models.incident import Incident
 from app.models.promotion import Promotion
 from app.models.proposal import ActionType, FixProposal
+from app.twin.contracts import HealthSnapshot
 from app.twin.kube import (
     KubeClients,
     KubeSettings,
     apply_action,
     digest,
+    measure,
     replace_template,
+    rollout_done,
     state_of,
     target_of,
     template_key,
     verified_state,
 )
+from app.twin.prometheus import PrometheusClient
 
 logger = logging.getLogger(__name__)
 
@@ -182,3 +186,17 @@ class KubeProductionApplier:
     @staticmethod
     def _note(apps: Any, name: str, ns: str, value: Optional[str]) -> None:
         apps.patch_namespaced_deployment(name, ns, {"metadata": {"annotations": {UNDO: value}}})
+
+
+class KubeProductionHealth:
+    """Reads the same health signals as a dry-run, from production and its own Prometheus."""
+
+    def __init__(
+        self, s: KubeSettings, clients: KubeClients, prod_prom: Optional[PrometheusClient] = None
+    ) -> None:
+        self.s, self.k, self.prom = s, clients, prod_prom
+
+    async def sample(self, proposal: FixProposal) -> tuple[HealthSnapshot, bool]:
+        name, ns = target_of(proposal, self.s.namespace)
+        h, dep = await measure(self.k, self.s, self.s.prod_cluster, self.prom, name, ns)
+        return h, rollout_done(dep)

@@ -6,11 +6,13 @@ Run after ``e2e_dry_run.py``, which leaves production broken and the twin in syn
 
 It drives the same code the API does (measured TFS, dry-run, gate, Promotion Service) and checks,
 against real clusters, that:
-1. a confirmed rollback is promoted without a human, and production recovers;
+1. a confirmed rollback is promoted without a human, production recovers, and the watcher
+   sees that and resolves the incident;
 2. production got exactly the release the twin tested;
 3. rolling the promotion back restores what was there before;
 4. a scale and a config change can be applied and undone;
-5. a fix is refused once production has changed since its dry-run.
+5. a bad fix that a human approved is rolled back by the watcher, with a trail and an event;
+6. a fix is refused once production has changed since its dry-run.
 """
 
 from __future__ import annotations
@@ -21,13 +23,17 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "api"))
 
+from app.core.events import event_bus  # noqa: E402
 from app.db.seed import seed_all  # noqa: E402
 from app.db.store import store  # noqa: E402
+from app.models.decision import DecidedBy, Decision  # noqa: E402
 from app.models.incident import Incident, IncidentStatus  # noqa: E402
+from app.models.promotion import PromotionStatus  # noqa: E402
 from app.models.proposal import FixProposal  # noqa: E402
 from app.models.twin import TwinFidelitySnapshot  # noqa: E402
 from app.services import promotion, remediation  # noqa: E402
 from app.services.audit import now_iso  # noqa: E402
+from app.services.promotion_watch import PromotionWatcher  # noqa: E402
 from app.services.trust_scorer import compute_tfs  # noqa: E402
 from app.twin import provider  # noqa: E402
 from app.twin.applier import NotAppliedError  # noqa: E402
@@ -92,6 +98,17 @@ async def main() -> None:
     check(applier is not None, "the kube backend changes production")
     promotion.set_applier(applier)
     admin = store.get_user_by_username("admin")
+    watcher = PromotionWatcher(provider.get_production_health())
+    events = {}
+
+    async def live_feed(kind, payload):
+        events[kind] = payload
+
+    event_bus.subscribe(live_feed)
+
+    async def watch(promotion_id: str) -> None:
+        check(await watcher.check_once() == [promotion_id], "the watcher picked it up")
+        await watcher.wait()
 
     # 1. Measure, dry-run, decide, promote: no human involved.
     f = await provider.get_fidelity_source().sample()
@@ -121,12 +138,16 @@ async def main() -> None:
     print("      dry-run:", dry_run.outcome.value, "| gate:", decision.reason)
     status = store.get_incident(incident.id).status
     check(status == IncidentStatus.PROMOTED, f"the fix was promoted automatically ({status.value})")
+    promo = store.list_promotions(decision_id=decision.id)[0]
+    await watch(promo.id)
+    print("      watcher:", events.get("promotion.verified") or events["promotion.not_recovered"])
+    status = store.get_incident(incident.id).status
+    check(status == IncidentStatus.RESOLVED, f"the watcher saw it recover ({status.value})")
     check(await recovered(BROKEN), "production recovered")
     check(template(PROD, BROKEN) != broken, "production runs another release")
     check(template(PROD, BROKEN) == template(TWIN, BROKEN), "it is the release the twin tested")
 
     # 2. Undo it.
-    promo = store.list_promotions(decision_id=decision.id)[0]
     await promotion.rollback(promo.id, admin)
     check(template(PROD, BROKEN) == broken, "rolling back restored the earlier release")
 
@@ -149,7 +170,40 @@ async def main() -> None:
     check(core.read_namespaced_config_map(config, NS).data == data, "config undone exactly")
     check(await recovered(HEALTHY), "the service came back with the old config")
 
-    # 4. Production changes after the dry-run: its evidence no longer counts.
+    # 4. A human approves a fix that breaks a healthy service: it is undone without anyone.
+    good = template(PROD, HEALTHY)
+    bad, bad_inc = fix(
+        "rollback_deployment", HEALTHY, image="ghcr.io/stefanprodan/podinfo:0.0.0-missing"
+    )
+    store.add_decision(
+        Decision(
+            id="dec-bad",
+            proposalId=bad.id,
+            dryRunResultId="none",
+            verdict="auto_promoted",
+            tfsAtDecision=0,
+            thresholdAtDecision=0.8,
+            reason="approved by a human",
+            decidedAt=now_iso(),
+            decidedBy=DecidedBy(userId=admin.id),
+        )
+    )
+    bad_promo = await promotion.promote("dec-bad")
+    check(template(PROD, HEALTHY) != good, "the bad fix reached production")
+    await watch(bad_promo.id)
+    told = events.get("promotion.not_recovered", {})
+    print("      watcher:", told)
+    status = store.get_promotion(bad_promo.id).status
+    check(status == PromotionStatus.ROLLED_BACK, f"it was rolled back ({status.value})")
+    check(template(PROD, HEALTHY) == good, "production runs the release from before it")
+    check(await recovered(HEALTHY), "and is healthy")
+    check(store.get_incident(bad_inc.id).status == IncidentStatus.FAILED, "the incident failed")
+    check(told.get("rolledBack") is True, "the live feed was told")
+    trail = {a.action for a in store.all_audit_entries("promotion") if a.entity_id == bad_promo.id}
+    wanted = {"promotion.rolled_back", "promotion.not_recovered"}
+    check(wanted <= trail, f"the audit trail has it ({sorted(trail)})")
+
+    # 5. Production changes after the dry-run: its evidence no longer counts.
     core.patch_namespaced_config_map(f"{BROKEN}-config", NS, {"data": {"LOG_LEVEL": "warn"}})
     try:
         await applier.apply(proposal, incident)
