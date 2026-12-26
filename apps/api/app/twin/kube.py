@@ -159,6 +159,26 @@ def deployment_health(
     return snap, dep
 
 
+async def measure(
+    clients: KubeClients,
+    s: KubeSettings,
+    cluster: str,
+    prom: Optional[PrometheusClient],
+    name: str,
+    ns: str,
+) -> tuple[HealthSnapshot, Any]:
+    """A deployment's health in one cluster, with that cluster's Prometheus when it has one."""
+    h, dep = await asyncio.to_thread(
+        deployment_health, clients.apps(cluster), clients.core(cluster), name, ns
+    )
+    if prom:
+        fmt = {"deployment": name, "namespace": ns}
+        err = await prom.scalar(s.error_rate_query, fmt)
+        lat = await prom.scalar(s.latency_p99_query, fmt)
+        h = dataclasses.replace(h, error_rate=err, latency_p99_ms=lat)
+    return h, dep
+
+
 def rollout_done(dep: Any) -> bool:
     s, desired = dep.status, dep.spec.replicas if dep.spec.replicas is not None else 1
     return (
@@ -448,13 +468,7 @@ class KubeDryRunner:
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
 
     async def _measure(self, name: str, ns: str) -> HealthSnapshot:
-        apps, core = self.k.apps(self.s.twin_cluster), self.k.core(self.s.twin_cluster)
-        h, _ = await asyncio.to_thread(deployment_health, apps, core, name, ns)
-        if self.prom:
-            fmt = {"deployment": name, "namespace": ns}
-            err = await self.prom.scalar(self.s.error_rate_query, fmt)
-            lat = await self.prom.scalar(self.s.latency_p99_query, fmt)
-            h = dataclasses.replace(h, error_rate=err, latency_p99_ms=lat)
+        h, _ = await measure(self.k, self.s, self.s.twin_cluster, self.prom, name, ns)
         return h
 
     async def _observe(self, name: str, ns: str) -> tuple[HealthSnapshot, int]:

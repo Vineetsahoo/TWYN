@@ -17,7 +17,7 @@ infra/
 └── tests/
     ├── test_infra.py         # Manifests, isolation rules and scripts; needs no cluster
     ├── e2e_dry_run.py        # Real dry-run against both clusters (runs in CI)
-    └── e2e_promotion.py      # A verified fix repairs production and is rolled back (runs in CI)
+    └── e2e_promotion.py      # Fixes reach production, are watched, and a bad one is rolled back (runs in CI)
 ```
 
 ## Run it locally
@@ -78,8 +78,25 @@ twin, with these rules:
 - **All or nothing.** A fix that fails halfway is undone.
 - **A rollback never overwrites newer work.** If the deployment or the config changed since the fix, it is refused. Only the latest fix on a deployment can be undone.
 
-A promotion counts as applied once Kubernetes accepts it. Watching whether production actually
-recovers is the next step.
+A promotion counts as applied once Kubernetes accepts it. Then production is watched.
+
+### Watching production after a fix
+
+[`app/services/promotion_watch.py`](../apps/api/app/services/promotion_watch.py) measures the
+deployment in production every 5 seconds for `TWYN_PROMOTION_WATCH_SECONDS` (120; 0 turns it
+off), by the same definition of healthy as a dry-run:
+
+| Production, at the end of the window | What happens |
+|---|---|
+| Steadily healthy | The incident becomes `resolved` (`promotion.verified`) |
+| Unhealthy, unreachable or still changing | The fix is rolled back, the incident becomes `failed` and on-call is paged (`promotion.not_recovered`) |
+
+- **Steady** means the last 30 seconds agree. The window is stretched by up to a minute to find out.
+- **Set it longer than your slowest rollout.** A fix still rolling out at the end is undone.
+- **The deployment stays locked meanwhile**, so another fix on it answers `409`. A person can still roll back.
+- **It never overwrites newer work.** If someone deployed since the fix, the rollback is refused and the page says so.
+- **It survives restarts.** Any replica picks up a watch that was cut off, for fixes under an hour old.
+- **Without an error rate** (no Prometheus, or no traffic to measure) it goes by pods and restarts only, like a dry-run.
 
 ### Dry-run outcomes
 
@@ -105,6 +122,5 @@ are all unreachable.
 ## Not done yet
 
 - Terraform for EKS or GKE (the kind setup is the local stand-in).
-- Watching production after a promotion and rolling back automatically.
 - A data-lag metric from a real sanitised database replica (`TWYN_DATA_LAG_QUERY` is ready for it).
 - Docker images and a deploy pipeline.

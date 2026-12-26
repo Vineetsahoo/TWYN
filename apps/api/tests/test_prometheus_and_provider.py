@@ -154,6 +154,8 @@ def test_kube_backend_reads_the_shipped_env_file(monkeypatch, fresh_provider):
     # Dry-run health must come from the twin, never from production.
     assert runner.prom.base_url == "http://127.0.0.1:9092"
     assert src.prod_prom.base_url == "http://127.0.0.1:9091"
+    # And whether a fix worked is read from production, never from the twin.
+    assert provider.get_production_health().prom.base_url == "http://127.0.0.1:9091"
     assert "$deployment" in s.error_rate_query and "http_requests_total" in s.traffic_query
     assert s.data_lag_query is None
 
@@ -196,3 +198,36 @@ def test_only_the_kube_backend_changes_production(monkeypatch, fresh_provider, v
     monkeypatch.setattr(promotion, "_applier", promotion.RecordOnlyApplier())
     with TestClient(app):
         assert type(promotion.get_applier()).__name__ == (expected or "RecordOnlyApplier")
+
+
+@pytest.mark.parametrize(
+    "value,seconds,watched", [("fake", 120, False), ("kube", 120, True), ("kube", 0, False)]
+)
+def test_production_is_watched_only_when_fixes_change_it(
+    monkeypatch, fresh_provider, value, seconds, watched
+):
+    pytest.importorskip("kubernetes")
+    from fastapi.testclient import TestClient
+
+    from app import main
+    from app.services import promotion
+
+    calls = []
+
+    class Watcher:
+        def __init__(self, health):
+            calls.append(type(health).__name__)
+
+        def start(self):
+            calls.append("start")
+
+        async def stop(self):
+            calls.append("stop")
+
+    monkeypatch.setenv("TWYN_TWIN_BACKEND", value)
+    monkeypatch.setattr(config.settings, "PROMOTION_WATCH_SECONDS", seconds)
+    monkeypatch.setattr(promotion, "_applier", promotion.RecordOnlyApplier())
+    monkeypatch.setattr(main, "PromotionWatcher", Watcher)
+    with TestClient(main.app):
+        pass
+    assert calls == (["KubeProductionHealth", "start", "stop"] if watched else [])

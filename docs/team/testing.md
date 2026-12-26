@@ -12,12 +12,14 @@ What is tested, where, and what is known to be broken. Written before the cluste
 | Infrastructure | `pytest infra/tests` from the root | Labels, ports and limits in the manifests, what the isolation policies allow, and the scripts run against stub commands |
 | Dashboard logic | `cd apps/web && npm test` | Pipeline states, live-feed text, cluster console, API client |
 | Dashboard in a browser | `cd apps/web && npm run e2e` | Every page for every role, a phone screen, sessions, approvals, rollback, policy, audit |
-| Real clusters | `twin-e2e` job in CI | Isolation, a real dry-run, and a verified fix that repairs production and is rolled back, on two kind clusters |
+| Real clusters | `twin-e2e` job in CI | Isolation, a real dry-run, a verified fix that repairs production, and a bad fix that is rolled back automatically, on two kind clusters |
 
-Two test files guard the interfaces the next steps build on:
+Four test files guard the interfaces the next steps build on:
 
 - `tests/test_kube_actions.py` covers `apply_action()`, which the twin and production share.
 - `tests/test_production_applier.py` covers what the production applier does, undoes and refuses.
+- `tests/test_promotion_watch.py` covers what happens after a fix: recovered, or rolled back. It
+  runs two-minute watches on a simulated clock.
 - `tests/test_gate_to_production.py` covers what a `ProductionApplier` can rely on: it is called
   once, after the audit entry is written and while the deployment is locked, and a failure
   leaves the right records behind.

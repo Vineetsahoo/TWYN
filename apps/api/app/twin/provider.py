@@ -11,7 +11,7 @@ import os
 from functools import lru_cache
 from typing import TYPE_CHECKING, Optional
 
-from app.twin.contracts import ClusterReader, DryRunner, FidelitySource
+from app.twin.contracts import ClusterReader, DryRunner, FidelitySource, ProductionHealth
 from app.twin.fake import FakeClusterReader, FakeDryRunner, FakeFidelitySource
 
 if TYPE_CHECKING:
@@ -73,6 +73,16 @@ def get_production_applier() -> Optional[ProductionApplier]:
 
     s, clients, _, _ = _kube()
     return KubeProductionApplier(s, clients)
+
+
+def get_production_health() -> Optional[ProductionHealth]:
+    """How to see if a fix worked in production, or None when fixes are only recorded."""
+    if backend() != "kube":
+        return None
+    from app.twin.applier import KubeProductionHealth
+
+    s, clients, prod_prom, _ = _kube()
+    return KubeProductionHealth(s, clients, prod_prom)
 
 
 @lru_cache

@@ -1,12 +1,13 @@
 """Contracts between the twin (Person 2) and the control plane (Person 3).
 
-The work split asks for three interfaces, each with a fake version behind it so every
+Each interface has a fake version behind it (or, for production, is simply off), so every
 track can build and demo in parallel:
 
 * ``DryRunner.run_dry_run(proposal) -> DryRunResult``: apply a fix in the twin and say
   whether it worked.
 * ``FidelitySource.sample() -> FidelityInputs``: the four Twin Fidelity Score inputs.
 * ``ClusterReader``: read-only inventory of a cluster for the admin Cluster page.
+* ``ProductionHealth.sample(proposal)``: whether production recovered after a fix.
 
 ``app.twin.provider`` picks the fake or the real implementation from ``TWYN_TWIN_BACKEND``.
 """
@@ -35,7 +36,7 @@ class FidelityInputs:
 
 @dataclass(frozen=True)
 class HealthSnapshot:
-    """Health of one deployment at one moment, measured in the twin."""
+    """Health of one deployment at one moment, in the twin or in production."""
 
     desired_replicas: int
     ready_replicas: int
@@ -91,6 +92,14 @@ class ClusterReader(Protocol):
     async def list_events(
         self, cluster: str, namespace: Optional[str] = None, limit: int = 50
     ) -> list[ClusterEvent]: ...
+
+
+class ProductionHealth(Protocol):
+    """Read-only. How the deployment a fix changed is doing in production."""
+
+    async def sample(self, proposal: FixProposal) -> tuple[HealthSnapshot, bool]:
+        """Its health right now, and whether its rollout has finished. Raises if unreachable."""
+        ...
 
 
 class UnknownClusterError(KeyError):

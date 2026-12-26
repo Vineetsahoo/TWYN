@@ -46,6 +46,11 @@ override and rollback. Before it changes anything it:
 
 If an approval's promotion is refused, the decision goes back to `escalated`.
 
+With real clusters, production is watched after each fix. If it doesn't recover, the fix is
+rolled back through the Promotion Service, the incident becomes `failed` and on-call is paged;
+if it does, the incident becomes `resolved`. See
+[infra/README.md](../../infra/README.md#watching-production-after-a-fix).
+
 **The gate fails closed.** A twin whose fidelity was never measured scores 0 and escalates.
 The policy's blocked action types are read when the gate decides, so they also cover proposals
 already waiting. Weights must add up to 1. Cancelling an incident stops its dry-run from

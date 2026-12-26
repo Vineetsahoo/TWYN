@@ -141,7 +141,9 @@ jobs:
         run: |
           set -a && source infra/kind/twin.env && set +a
           python infra/tests/e2e_dry_run.py
-      - name: Promote a verified fix to production, then roll it back
+      - name: Promote fixes to production, watch them, and roll back a bad one
+        env:
+          TWYN_PROMOTION_WATCH_SECONDS: "90"
         run: |
           set -a && source infra/kind/twin.env && set +a
           python infra/tests/e2e_promotion.py

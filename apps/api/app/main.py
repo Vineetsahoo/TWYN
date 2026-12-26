@@ -21,9 +21,10 @@ from app.api.ws import manager as ws_manager
 from app.db.seed import seed_if_empty
 from app.db.store import init_store
 from app.services import promotion, remediation
+from app.services.promotion_watch import PromotionWatcher
 from app.services.simulator import simulator
 from app.services.sla_worker import sla_worker
-from app.twin.provider import get_production_applier
+from app.twin.provider import get_production_applier, get_production_health
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -59,6 +60,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         simulator.start()
     if settings.RUN_SLA_WORKER:
         sla_worker.start()
+    health = get_production_health()
+    watcher = PromotionWatcher(health) if health and settings.PROMOTION_WATCH_SECONDS > 0 else None
+    if watcher:
+        watcher.start()
 
     logger.info("Twyn Control Plane is operational and listening.")
     yield
@@ -67,6 +72,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Shutting down Twyn Control Plane...")
     simulator.stop()
     sla_worker.stop()
+    if watcher:
+        await watcher.stop()
     await remediation.wait_for_jobs()
     ws_manager.stop()
     await event_bus.stop()

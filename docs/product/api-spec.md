@@ -115,4 +115,6 @@ Authenticated WebSocket endpoint streaming live updates:
 - `twin.tfs_updated`
 - `decision.made`
 - `promotion.applied`
+- `promotion.verified`: production recovered after a fix
+- `promotion.not_recovered`: it did not; says why, and whether the fix was rolled back
 - `escalation.created`
